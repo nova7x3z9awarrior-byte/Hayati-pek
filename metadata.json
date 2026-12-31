@@ -1,0 +1,6 @@
+{
+  "name": "Flow",
+  "description": "Privacy-first YouTube and YouTube Music client with an on-device FlowNeuro recommendation engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

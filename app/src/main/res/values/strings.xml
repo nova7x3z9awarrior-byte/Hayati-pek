@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Flow</string>
+    <string name="close">Close</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_shorts">Shorts</string>
+    <string name="nav_music">Music</string>
+    <string name="nav_subs">Subs</string>
+    <string name="nav_library">Library</string>
+    <string name="notifications">Notifications</string>
+    <string name="search">Search</string>
+    <string name="settings">Settings</string>
+    <string name="app_name_uppercase">FLOW</string>
+    <string name="notification_badge_9_plus">9+</string>
+    <string name="search_hint">Search</string>
+    <string name="search_videos_channels_placeholder">Search videos, channels...</string>
+    <string name="search_empty_prompt">Search for videos, music and more</string>
+    <string name="theme_name_system_default">System Default</string>
+    <string name="theme_desc_system_default">Follows your device between light and dark.</string>
+    <string name="theme_name_material_you">Material You</string>
+    <string name="theme_desc_material_you">Colours drawn from your wallpaper on Android 12 and newer.</string>
+    <string name="theme_name_pure_light">Pure Light</string>
+    <string name="theme_desc_pure_light">Clean &amp; minimal</string>
+    <string name="theme_name_mint_fresh">Mint Fresh</string>
+    <string name="theme_desc_mint_fresh">A light palette with cool, refreshing mint accents.</string>
+    <string name="theme_name_rose_petal">Rose Petal</string>
+    <string name="theme_desc_rose_petal">A light palette with warm, gentle rose tones.</string>
+    <string name="theme_name_sky_blue">Sky Blue</string>
+    <string name="theme_desc_sky_blue">A light, airy palette with open sky blues.</string>
+    <string name="theme_name_cream_paper">Cream Paper</string>
+    <string name="theme_desc_cream_paper">Warm paper tones for cosy daytime reading.</string>
+    <string name="theme_name_classic_dark">Flow Default</string>
+    <string name="theme_desc_classic_dark">The original Flow palette with the YouTube red accent.</string>
+    <string name="theme_name_true_black">True Black</string>
+    <string name="theme_desc_true_black">Pure OLED</string>
+    <string name="theme_name_monochrome">Monochrome</string>
+    <string name="theme_desc_monochrome">A neutral, distraction-free palette with maximum clarity.</string>
+    <string name="theme_name_custom">Custom</string>
+    <string name="theme_desc_custom">Your own palette, with every colour editable.</string>
+    <string name="theme_name_midnight">Midnight</string>
+    <string name="theme_desc_midnight">Deep, focused blacks for late-night viewing.</string>
+    <string name="theme_name_deep_ocean">Deep Ocean</string>
+    <string name="theme_desc_deep_ocean">Calm blues drawn from deep water.</string>
+    <string name="theme_name_forest">Forest</string>
+    <string name="theme_desc_forest">Natural greens with grounded surfaces.</string>
+    <string name="theme_name_lavender">Lavender</string>
+    <string name="theme_desc_lavender">Calm violet tones with gentle contrast.</string>
+    <string name="theme_name_sunset">Sunset</string>
+    <string name="theme_desc_sunset">Warm, vibrant oranges for the evening.</string>
+    <string name="theme_name_nebula">Nebula</string>
+    <string name="theme_desc_nebula">Bold cosmic purples with deep surfaces.</string>
+    <string name="theme_name_rose_gold">Rose Gold</string>
+    <string name="theme_desc_rose_gold">Elegant rose-gold accents on warm darks.</string>
+    <string name="theme_name_arctic">Arctic</string>
+    <string name="theme_desc_arctic">Crisp icy blues with clear contrast.</string>
+    <string name="theme_name_mint_night">Mint Night</string>
+    <string name="theme_desc_mint_night">Cool mint accents on a quiet dark base.</string>
+    <string name="theme_name_crimson">Crimson</string>
+    <string name="theme_desc_crimson">A bold, powerful red on deep darks.</string>
+    <string name="theme_name_cosmic_void">Cosmic Void</string>
+    <string name="theme_desc_cosmic_void">Near-black depths with electric violet.</string>
+    <string name="theme_name_solar_flare">Solar Flare</string>
+    <string name="theme_desc_solar_flare">Blazing golds and ambers on dark gold.</string>
+    <string name="theme_name_cyberpunk">Cyberpunk</string>
+    <string name="theme_desc_cyberpunk">Neon magenta and cyan for a future city.</string>
+    <string name="theme_name_royal_gold">Royal Gold</string>
+    <string name="theme_desc_royal_gold">Rich, prestigious golds on deep darks.</string>
+    <string name="theme_name_nordic">Nord</string>
+    <string name="theme_desc_nordic">An arctic, north-bluish palette.</string>
+    <string name="theme_name_espresso">Espresso</string>
+    <string name="theme_desc_espresso">Rich, warm coffee browns.</string>
+    <string name="theme_name_gunmetal">Gunmetal</string>
+    <string name="theme_desc_gunmetal">Industrial greys with a cool metal edge.</string>
+    <string name="theme_name_catppuccin" translatable="false">Catppuccin</string>
+    <string name="theme_name_tako" translatable="false">Tako</string>
+    <string name="theme_name_kanagawa" translatable="false">Kanagawa</string>
+    <string name="theme_name_tokyo_night" translatable="false">Tokyo Night</string>
+    <string name="theme_name_rose_pine" translatable="false">Rosé Pine</string>
+    <string name="theme_name_everforest" translatable="false">Everforest</string>
+    <string name="theme_name_gruvbox" translatable="false">Gruvbox</string>
+    <string name="theme_name_dracula" translatable="false">Dracula</string>
+    <string name="theme_name_solarized" translatable="false">Solarized</string>
+    <string name="theme_name_claude" translatable="false">Claude</string>
+    <string name="theme_name_green_apple">Green Apple</string>
+    <string name="theme_name_yin_yang">Yin &amp; Yang</string>
+    <string name="theme_name_strawberry_daiquiri">Strawberry Daiquiri</string>
+    <string name="theme_name_tide">Tide</string>
+    <string name="theme_name_sage">Sage</string>
+    <string name="theme_name_caffeine">Caffeine</string>
+    <string name="theme_desc_catppuccin">Soothing pastel Latte and Mocha-inspired colors.</string>
+    <string name="theme_desc_green_apple">Fresh green accents with soft organic surfaces.</string>
+    <string name="theme_desc_tako">Mihon-inspired purple with warm companion tones.</string>
+    <string name="theme_desc_yin_yang">Balanced black and white in its purest form.</string>
+    <string name="theme_desc_strawberry_daiquiri">A bright berry palette with soft cream surfaces.</string>
+    <string name="theme_desc_kanagawa">Inky blues and warm lotus tones inspired by Hokusai.</string>
+    <string name="theme_desc_tokyo_night">Calm blue-violet colors drawn from the night city.</string>
+    <string name="theme_desc_rose_pine">Natural pine, rose, and gold-tinted neutrals.</string>
+    <string name="theme_desc_everforest">A soft, low-contrast forest palette.</string>
+    <string name="theme_desc_gruvbox">Warm, earthy retro colors.</string>
+    <string name="theme_desc_dracula">The classic high-contrast purple palette.</string>
+    <string name="theme_desc_solarized">A precision low-glare blue and cyan palette.</string>
+    <string name="theme_desc_tide">Deep slate surfaces with muted teal.</string>
+    <string name="theme_desc_sage">Muted forest green that stays calm and soft.</string>
+    <string name="theme_desc_caffeine">Coffee tones balanced with cream and espresso.</string>
+    <string name="theme_desc_claude">Warm clay accents on paper-like surfaces.</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_local_media">Local</string>
+    <string name="nav_more">More</string>
+    <string name="nav_rail_expand">Expand navigation</string>
+    <string name="nav_rail_collapse">Collapse navigation</string>
+    <string name="nav_rail_state_expanded">Expanded</string>
+    <string name="nav_rail_state_collapsed">Collapsed</string>
+    <string name="btn_back">Back</string>
+    <string name="more_options">More options</string>
+</resources>
