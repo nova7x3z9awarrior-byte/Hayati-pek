@@ -3,10 +3,17 @@ package com.example.di
 import android.content.Context
 import com.example.BuildConfig
 import com.example.data.preferences.FlowPreferences
+import io.github.aedev.flow.data.contentfilter.MembersOnlyFilter
+import io.github.aedev.flow.data.engagement.HiddenContentStore
+import io.github.aedev.flow.data.feed.FeedPrefetchQueue
 import io.github.aedev.flow.data.innertube.RssSubscriptionService
 import io.github.aedev.flow.data.local.AppDatabase
+import io.github.aedev.flow.data.local.HomeFeedCacheRepository
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.local.PlaylistCoverStore
+import io.github.aedev.flow.data.local.PlaylistRepository
+import io.github.aedev.flow.data.local.SearchHistoryRepository
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.profile.ActiveProfile
@@ -25,6 +32,7 @@ import io.github.aedev.flow.data.repository.SponsorBlockRepository
 import io.github.aedev.flow.data.repository.WatchVideosLists
 import io.github.aedev.flow.data.repository.YouTubePlaylistRepository
 import io.github.aedev.flow.data.repository.YouTubeRepository
+import io.github.aedev.flow.data.search.SearchSuggestionsRepository
 import io.github.aedev.flow.data.shorts.ChannelReelIndex
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
@@ -32,8 +40,12 @@ import io.github.aedev.flow.network.AppProxyManager
 import io.github.aedev.flow.network.ImageRequestLog
 import io.github.aedev.flow.network.SharedConnectionPool
 import io.github.aedev.flow.network.VpnStateMonitor
+import io.github.aedev.flow.ui.screens.home.HomeFeedSources
+import io.github.aedev.flow.ui.screens.home.HomeLaneYieldRecorder
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.Cache
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -85,10 +97,27 @@ interface AppContainer {
     val blockedChannelNames: BlockedChannelNames
     val neighbourChannelsRepository: NeighbourChannelsRepository
     val channelMemoryRepository: ChannelMemoryRepository
+
+    // Part 4: Home feed, Explore/Categories, Search, and Playlist stores
+    val applicationScope: CoroutineScope
+    val playlistCoverStore: PlaylistCoverStore
+    val playlistRepository: PlaylistRepository
+    val homeFeedCacheRepository: HomeFeedCacheRepository
+    val searchHistoryRepository: SearchHistoryRepository
+    val searchSuggestionsRepository: SearchSuggestionsRepository
+    val hiddenContentStore: HiddenContentStore
+    val feedPrefetchQueue: FeedPrefetchQueue
+    val membersOnlyFilter: MembersOnlyFilter
+    val homeFeedSources: HomeFeedSources
+    val homeLaneYieldRecorder: HomeLaneYieldRecorder
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
     private val appContext = context.applicationContext
+
+    override val applicationScope: CoroutineScope by lazy {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
 
     override val flowPreferences: FlowPreferences by lazy {
         FlowPreferences(appContext)
@@ -263,7 +292,67 @@ class DefaultAppContainer(context: Context) : AppContainer {
         )
     }
 
+    override val playlistCoverStore: PlaylistCoverStore by lazy {
+        PlaylistCoverStore(appContext)
+    }
+
+    override val playlistRepository: PlaylistRepository by lazy {
+        PlaylistRepository(
+            playlistDao = profileDatabase.playlistDao(),
+            videoDao = profileDatabase.videoDao(),
+            covers = playlistCoverStore,
+        )
+    }
+
+    override val homeFeedCacheRepository: HomeFeedCacheRepository by lazy {
+        HomeFeedCacheRepository(appContext)
+    }
+
+    override val searchHistoryRepository: SearchHistoryRepository by lazy {
+        SearchHistoryRepository(appContext)
+    }
+
+    override val searchSuggestionsRepository: SearchSuggestionsRepository by lazy {
+        SearchSuggestionsRepository()
+    }
+
+    override val hiddenContentStore: HiddenContentStore by lazy {
+        HiddenContentStore(applicationScope)
+    }
+
+    override val feedPrefetchQueue: FeedPrefetchQueue by lazy {
+        FeedPrefetchQueue(
+            prefetchAheadItemCount = HOME_PREFETCH_AHEAD_ITEMS,
+            triggerRemainingItems = HOME_PREFETCH_TRIGGER_ITEMS,
+        )
+    }
+
+    override val membersOnlyFilter: MembersOnlyFilter by lazy {
+        MembersOnlyFilter(playerPreferences, applicationScope)
+    }
+
+    override val homeFeedSources: HomeFeedSources by lazy {
+        HomeFeedSources(
+            repository = youTubeRepository,
+            homeFeedCache = homeFeedCacheRepository,
+            viewHistory = viewHistory,
+            likedVideosRepository = likedVideosRepository,
+            playlistRepository = playlistRepository,
+            neuroEngine = flowNeuroEngine,
+            lateScope = applicationScope,
+        )
+    }
+
+    override val homeLaneYieldRecorder: HomeLaneYieldRecorder by lazy {
+        HomeLaneYieldRecorder(
+            store = NeuroNeighbourStore(appContext),
+            playerPreferences = playerPreferences,
+        )
+    }
+
     private companion object {
+        const val HOME_PREFETCH_AHEAD_ITEMS = 12
+        const val HOME_PREFETCH_TRIGGER_ITEMS = 6
         const val CACHE_SIZE_BYTES = 100L * 1024L * 1024L
         const val CONNECT_TIMEOUT_S = 15L
         const val READ_TIMEOUT_S = 30L

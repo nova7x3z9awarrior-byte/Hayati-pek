@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.aedev.flow.data.music.podcast.MusicPodcasts
 import io.github.aedev.flow.data.profile.StoreScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -23,6 +24,16 @@ internal val Context.playerPreferencesDataStore: DataStore<Preferences> by safeP
 
 const val CONTENT_LANGUAGE_FOLLOW_APP = "app"
 const val DEFAULT_METERED_WIFI_AS_MOBILE = true
+const val DEEP_FLOW_NEVER_EXPIRES_HOURS = 0
+
+enum class HomeFeedColumns(
+    val fixedCount: Int?,
+) {
+    AUTO(null),
+    ONE(1),
+    TWO(2),
+    THREE(3),
+}
 
 /** Saved and synced, so they never change: [IGNORE] is "show in seek bar" and [SHOW_TOAST] is "notify". */
 enum class SponsorBlockAction {
@@ -60,6 +71,10 @@ class PlayerPreferences(
         // Return YouTube Dislikes
         val RYTD_ENABLED = booleanPreferencesKey("rytd_enabled")
         val MUSIC_PODCASTS = stringPreferencesKey("music_podcasts")
+        val HIDE_MEMBERS_ONLY = booleanPreferencesKey("hide_members_only")
+        val SHORTS_CONTENT_ENABLED = booleanPreferencesKey("shorts_content_enabled")
+        val HOME_SHORTS_SHELF_ENABLED = booleanPreferencesKey("home_shorts_shelf_enabled")
+        val HOME_SUBSCRIPTIONS_ENABLED = booleanPreferencesKey("home_subscriptions_enabled")
 
         internal fun readsWatchedTitles(preferences: Preferences): Boolean =
             preferences[HOME_TITLE_PHRASES] ?: true
@@ -125,6 +140,25 @@ class PlayerPreferences(
             preferences[Keys.RYTD_ENABLED] = enabled
         }
     }
+
+    val hideMembersOnly: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.HIDE_MEMBERS_ONLY] ?: false }
+
+    val shortsContentEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SHORTS_CONTENT_ENABLED] ?: true }
+
+    val homeShortsShelfEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.HOME_SHORTS_SHELF_ENABLED] ?: true }
+
+    val effectiveHomeShortsShelfEnabled: Flow<Boolean> =
+        combine(shortsContentEnabled, homeShortsShelfEnabled) { master, own -> master && own }
+
+    val homeSubscriptionsEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.HOME_SUBSCRIPTIONS_ENABLED] ?: true }
 
     val musicPodcasts: Flow<MusicPodcasts> =
         context.playerPreferencesDataStore.data

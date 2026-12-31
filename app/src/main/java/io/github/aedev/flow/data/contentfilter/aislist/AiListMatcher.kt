@@ -31,6 +31,11 @@ class AiListMatcher internal constructor(
 ) {
     val isActive: Boolean get() = (blockEnabled && !block.isEmpty) || (warnEnabled && !warn.isEmpty)
 
+    fun learn(
+        channelId: String?,
+        handle: String?,
+    ) = Unit
+
     fun blocks(video: Video): Boolean = blocksChannel(video.channelId, video.channelName, video.channelHandle)
 
     fun blocksChannel(

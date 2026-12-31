@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Check
@@ -41,10 +42,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,11 +70,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import io.github.aedev.flow.data.local.DEFAULT_NAV_TAB_ORDER
+import io.github.aedev.flow.ui.components.layout.LocalFlowSnackbarHostState
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.layout.navigation.NavigationVisibility
 import io.github.aedev.flow.ui.components.layout.navigation.icon
 import io.github.aedev.flow.ui.components.layout.navigation.visibleFlowTabs
-import io.github.aedev.flow.ui.components.layout.topbar.FlowGlobalActionsMode
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.layout.topbar.ProvideFlowGlobalActions
 import io.github.aedev.flow.ui.components.layout.topbar.TopBarAccountSettings
@@ -122,32 +126,36 @@ fun FlowPartOneShell(
         }
     }
 
-    ProvideFlowGlobalActions(
-        unreadNotifications = unreadNotifications,
-        account = accountSettings,
-        onOpenNotifications = { },
-        onOpenSettings = { showThemePicker = true },
-        profileAction = { _ ->
-            IconButton(
-                onClick = { showThemePicker = true },
-                modifier = Modifier.testTag("top_bar_profile_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AccountCircle,
-                    contentDescription = stringResource(R.string.settings),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useRail = maxWidth >= 600.dp
+    val snackbarHostState = remember { SnackbarHostState() }
 
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.systemBars,
-                bottomBar = {
+    CompositionLocalProvider(LocalFlowSnackbarHostState provides snackbarHostState) {
+        ProvideFlowGlobalActions(
+            unreadNotifications = unreadNotifications,
+            account = accountSettings,
+            onOpenNotifications = { },
+            onOpenSettings = { showThemePicker = true },
+            profileAction = { _ ->
+                IconButton(
+                    onClick = { showThemePicker = true },
+                    modifier = Modifier.testTag("top_bar_profile_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountCircle,
+                        contentDescription = stringResource(R.string.settings),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useRail = maxWidth >= 600.dp
+
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.systemBars,
+                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                    bottomBar = {
                     if (!useRail) {
                         NavigationBar(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -236,46 +244,50 @@ fun FlowPartOneShell(
                                 .widthIn(max = 840.dp),
                         ) {
                             composable(FlowTab.Home.route) {
-                                FlowTabShellPage(
-                                    topBar = {
-                                        FlowTopBar(
-                                            title = {
-                                                Text(
-                                                    stringResource(R.string.app_name_uppercase),
-                                                    style = MaterialTheme.typography.titleLarge.copy(
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        letterSpacing = 1.sp,
-                                                    ),
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    FlowTopBar(
+                                        title = {
+                                            Text(
+                                                stringResource(R.string.app_name_uppercase),
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    letterSpacing = 1.sp,
+                                                ),
+                                            )
+                                        },
+                                        leading = {
+                                            FlowHeaderLogoIcon(
+                                                isDeepFlowActive = false,
+                                                modifier = Modifier
+                                                    .padding(start = Dimensions.ContentPaddingHorizontal)
+                                                    .size(32.dp),
+                                            )
+                                        },
+                                        actions = {
+                                            IconButton(
+                                                onClick = { openTab(FlowTab.Explore) },
+                                                modifier = Modifier.testTag("home_explore_button"),
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.Explore,
+                                                    contentDescription = stringResource(R.string.nav_explore),
                                                 )
-                                            },
-                                            leading = {
-                                                FlowHeaderLogoIcon(
-                                                    isDeepFlowActive = false,
-                                                    modifier = Modifier
-                                                        .padding(start = Dimensions.ContentPaddingHorizontal)
-                                                        .size(32.dp),
+                                            }
+                                            IconButton(
+                                                onClick = { openTab(FlowTab.Search) },
+                                                modifier = Modifier.testTag("home_search_button"),
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.Search,
+                                                    contentDescription = stringResource(R.string.search),
                                                 )
-                                            },
-                                            actions = {
-                                                IconButton(
-                                                    onClick = { openTab(FlowTab.Search) },
-                                                    modifier = Modifier.testTag("home_search_button"),
-                                                ) {
-                                                    Icon(
-                                                        Icons.Outlined.Search,
-                                                        contentDescription = stringResource(R.string.search),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    },
-                                    tab = FlowTab.Home,
-                                    themeMode = themeMode,
-                                    themeVariant = themeVariant,
-                                    onOpenThemePicker = { showThemePicker = true },
-                                )
+                                            }
+                                        },
+                                    )
+                                    HomePartFourPane(modifier = Modifier.weight(1f))
+                                }
                             }
-                            tabs.filter { it != FlowTab.Home }.forEach { tab ->
+                            tabs.filter { it != FlowTab.Home && it != FlowTab.Explore && it != FlowTab.Search }.forEach { tab ->
                                 composable(tab.route) {
                                     FlowTabShellPage(
                                         topBar = {
@@ -290,25 +302,36 @@ fun FlowPartOneShell(
                                     )
                                 }
                             }
+                            composable(FlowTab.Explore.route) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    FlowTopBar(
+                                        title = stringResource(FlowTab.Explore.labelRes),
+                                        actions = {
+                                            IconButton(
+                                                onClick = { openTab(FlowTab.Search) },
+                                                modifier = Modifier.testTag("categories_search_button"),
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.Search,
+                                                    contentDescription = stringResource(R.string.search),
+                                                )
+                                            }
+                                        },
+                                    )
+                                    CategoriesPartFourPane(modifier = Modifier.weight(1f))
+                                }
+                            }
                             composable(FlowTab.Search.route) {
-                                FlowTabShellPage(
-                                    topBar = {
-                                        FlowTopBar(
-                                            title = stringResource(R.string.search),
-                                            onBack = { navController.popBackStack() },
-                                            globalActions = FlowGlobalActionsMode.None,
-                                        )
-                                    },
-                                    tab = FlowTab.Search,
-                                    themeMode = themeMode,
-                                    themeVariant = themeVariant,
-                                    onOpenThemePicker = { showThemePicker = true },
+                                SearchPartFourPane(
+                                    onBack = { navController.popBackStack() },
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         }
                     }
                 }
             }
+        }
         }
     }
 
