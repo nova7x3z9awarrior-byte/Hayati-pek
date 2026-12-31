@@ -7,18 +7,41 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.aedev.flow.data.music.podcast.MusicPodcasts
 import io.github.aedev.flow.data.profile.StoreScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 internal val Context.playerPreferencesDataStore: DataStore<Preferences> by safePreferencesDataStore(
     name = "player_preferences",
     scope = StoreScope.PROFILE_SETTINGS,
 )
 
+const val CONTENT_LANGUAGE_FOLLOW_APP = "app"
+const val DEFAULT_METERED_WIFI_AS_MOBILE = true
+
+/** Saved and synced, so they never change: [IGNORE] is "show in seek bar" and [SHOW_TOAST] is "notify". */
+enum class SponsorBlockAction {
+    SKIP,
+    SKIP_ONCE,
+    SKIP_BUTTON,
+    SHOW_TOAST,
+    MUTE,
+    IGNORE,
+    DISABLED,
+    ;
+
+    companion object {
+        fun fromString(name: String): SponsorBlockAction = entries.find { it.name == name } ?: SKIP
+    }
+}
+
 /**
- * Exact Flow-Tube/Flow PlayerPreferences subset required by FlowNeuroEngine in Part 2.
+ * Exact Flow-Tube/Flow PlayerPreferences subset required by Parts 2 & 3.
  * Uses identical DataStore name, scope, keys, and defaults so later parts append directly.
  */
 class PlayerPreferences(
@@ -32,6 +55,11 @@ class PlayerPreferences(
         val DEEP_FLOW_ACTIVE = booleanPreferencesKey("deep_flow_active")
         val DEEP_FLOW_ACTIVATED_AT = longPreferencesKey("deep_flow_activated_at")
         val DEEP_FLOW_EXPIRE_HOURS = intPreferencesKey("deep_flow_expire_hours")
+        val DEEP_FLOW_SAVE_HISTORY = booleanPreferencesKey("deep_flow_save_history")
+        val WATCH_HISTORY_PAUSED = booleanPreferencesKey("watch_history_paused")
+        // Return YouTube Dislikes
+        val RYTD_ENABLED = booleanPreferencesKey("rytd_enabled")
+        val MUSIC_PODCASTS = stringPreferencesKey("music_podcasts")
 
         internal fun readsWatchedTitles(preferences: Preferences): Boolean =
             preferences[HOME_TITLE_PHRASES] ?: true
@@ -57,6 +85,23 @@ class PlayerPreferences(
         }
     }
 
+    val watchHistoryPaused: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.WATCH_HISTORY_PAUSED] ?: false }
+
+    suspend fun setWatchHistoryPaused(paused: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.WATCH_HISTORY_PAUSED] = paused
+        }
+    }
+
+    suspend fun isDeepFlowSaveToHistoryEnabled(): Boolean =
+        context.playerPreferencesDataStore.data.first()[Keys.DEEP_FLOW_SAVE_HISTORY] ?: false
+
+    /** Whether a watch may be written to history: paused history and Deep Flow both stop it. */
+    suspend fun isWatchHistorySavingBlocked(): Boolean =
+        watchHistoryPaused.first() || (isDeepFlowCurrentlyActive() && !isDeepFlowSaveToHistoryEnabled())
+
     suspend fun isDeepFlowCurrentlyActive(): Boolean {
         val prefs = context.playerPreferencesDataStore.data.first()
         val active = prefs[Keys.DEEP_FLOW_ACTIVE] ?: false
@@ -66,5 +111,40 @@ class PlayerPreferences(
         if (expireHours <= 0) return true
         val elapsedMs = System.currentTimeMillis() - activatedAt
         return elapsedMs < expireHours * 3_600_000L
+    }
+
+    // Return YouTube Dislikes
+    val rytdEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences ->
+                preferences[Keys.RYTD_ENABLED] ?: true
+            }
+
+    suspend fun setRytdEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.RYTD_ENABLED] = enabled
+        }
+    }
+
+    val musicPodcasts: Flow<MusicPodcasts> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences.musicPodcasts() }
+            .distinctUntilChanged()
+
+    suspend fun updateMusicPodcasts(change: (MusicPodcasts) -> MusicPodcasts) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            val current = preferences.musicPodcasts()
+            val next = change(current)
+            if (next != current) preferences[Keys.MUSIC_PODCASTS] = MusicPodcastsJson.encodeToString(MusicPodcasts.serializer(), next)
+        }
+    }
+
+    private fun Preferences.musicPodcasts(): MusicPodcasts =
+        this[Keys.MUSIC_PODCASTS]?.let { raw ->
+            runCatching { MusicPodcastsJson.decodeFromString(MusicPodcasts.serializer(), raw) }.getOrNull()
+        } ?: MusicPodcasts()
+
+    private companion object {
+        val MusicPodcastsJson = Json { ignoreUnknownKeys = true }
     }
 }
