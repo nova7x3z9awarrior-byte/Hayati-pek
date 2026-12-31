@@ -114,4 +114,25 @@
     <string name="nav_rail_state_collapsed">Collapsed</string>
     <string name="btn_back">Back</string>
     <string name="more_options">More options</string>
+    <string name="persona_initiate_title">The Initiate</string>
+    <string name="persona_initiate_description">Just getting started. Your profile is still forming.</string>
+    <string name="persona_audiophile_title">The Audiophile</string>
+    <string name="persona_audiophile_description">You use Flow mostly for Music. The vibe is everything.</string>
+    <string name="persona_livewire_title">The Livewire</string>
+    <string name="persona_livewire_description">You love the raw energy of Livestreams and premieres.</string>
+    <string name="persona_night_owl_title">The Night Owl</string>
+    <string name="persona_night_owl_description">You thrive in the dark. Most watching happens after midnight.</string>
+    <string name="persona_binger_title">The Binger</string>
+    <string name="persona_binger_description">Once you start, you can\'t stop. Massive content waves.</string>
+    <string name="persona_scholar_title">The Scholar</string>
+    <string name="persona_scholar_description">High-complexity content. Here to grow, not just be entertained.</string>
+    <string name="persona_deep_diver_title">The Deep Diver</string>
+    <string name="persona_deep_diver_description">Long-form video essays and documentaries are your world.</string>
+    <string name="persona_skimmer_title">The Skimmer</string>
+    <string name="persona_skimmer_description">Fast-paced, short content. Dopamine on demand.</string>
+    <string name="persona_specialist_title">The Specialist</string>
+    <string name="persona_specialist_description">Laser-focused on a few niches. You know what you like.</string>
+    <string name="persona_explorer_title">The Explorer</string>
+    <string name="persona_explorer_description">Chaotic and beautiful. A bit of everything.</string>
+    <string name="profile_default_name">Default</string>
 </resources>
