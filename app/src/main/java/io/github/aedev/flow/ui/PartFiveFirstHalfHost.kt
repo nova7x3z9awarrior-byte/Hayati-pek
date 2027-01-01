@@ -2,24 +2,35 @@ package io.github.aedev.flow.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.FlowApplication
 import com.example.R
+import io.github.aedev.flow.data.recommendation.music.FavouriteArtistCatalog
+import io.github.aedev.flow.data.recommendation.music.FavouriteArtistsStore
 import io.github.aedev.flow.ui.components.settings.SettingsDestination
 import io.github.aedev.flow.ui.components.settings.SettingsPage
 import io.github.aedev.flow.ui.components.settings.SettingsTarget
 import io.github.aedev.flow.ui.components.settings.nav
+import io.github.aedev.flow.ui.components.shared.FlowNavRow
+import io.github.aedev.flow.ui.screens.onboarding.OnboardingScreen
+import io.github.aedev.flow.ui.screens.onboarding.OnboardingViewModel
 import io.github.aedev.flow.ui.screens.settings.about.AboutScreen
 import io.github.aedev.flow.ui.screens.settings.appearance.FontScreen
 import io.github.aedev.flow.ui.screens.settings.appearance.FontViewModel
@@ -28,10 +39,14 @@ import io.github.aedev.flow.ui.screens.settings.appearance.theme.CustomThemesScr
 import io.github.aedev.flow.ui.screens.settings.appearance.theme.CustomThemesViewModel
 import io.github.aedev.flow.ui.screens.settings.appearance.theme.ThemeScreen
 import io.github.aedev.flow.ui.screens.settings.appearance.theme.ThemeViewModel
+import io.github.aedev.flow.ui.screens.settings.backup.BackupScreen
+import io.github.aedev.flow.ui.screens.settings.backup.BackupViewModel
 import io.github.aedev.flow.ui.screens.settings.index.DestinationIndex
 import io.github.aedev.flow.ui.screens.settings.profiles.ProfileEditScreen
 import io.github.aedev.flow.ui.screens.settings.profiles.ProfilesScreen
 import io.github.aedev.flow.ui.screens.settings.profiles.ProfilesViewModel
+import io.github.aedev.flow.ui.screens.settings.security.SecurityScreen
+import io.github.aedev.flow.ui.screens.settings.security.SecurityViewModel
 
 /**
  * In-shell host for Part 5 (First Half): upstream Flow Settings hub routing to
@@ -64,6 +79,47 @@ fun PartFiveSettingsHost(
             switcher = appContainer.profileSwitcher,
         )
     }
+    val backupViewModel: BackupViewModel = viewModel {
+        BackupViewModel(
+            context = context.applicationContext,
+            coordinator = appContainer.backupCoordinator,
+            preferences = appContainer.playerPreferences,
+            localDataManager = appContainer.localDataManager,
+            profiles = appContainer.profileRepository,
+        )
+    }
+    val securityViewModel: SecurityViewModel = viewModel {
+        SecurityViewModel(
+            preferences = appContainer.playerPreferences,
+            appLock = appContainer.appLock,
+        )
+    }
+    var showOnboarding by remember { mutableStateOf(false) }
+
+    if (showOnboarding) {
+        val onboardingViewModel: OnboardingViewModel = viewModel {
+            OnboardingViewModel(
+                savedState = SavedStateHandle(),
+                subscriptions = appContainer.subscriptionRepository,
+                backup = appContainer.backupCoordinator,
+                channelSearch = appContainer.channelSearch,
+                completer = appContainer.onboardingCompleter,
+                preferences = appContainer.playerPreferences,
+                favouriteArtists = FavouriteArtistsStore(context.applicationContext),
+                artistCatalog = FavouriteArtistCatalog(),
+                context = context.applicationContext,
+                profiles = appContainer.profileRepository,
+            )
+        }
+        BackHandler {
+            if (!onboardingViewModel.back()) showOnboarding = false
+        }
+        OnboardingScreen(
+            onComplete = { showOnboarding = false },
+            viewModel = onboardingViewModel,
+        )
+        return
+    }
 
     val stack = remember { mutableStateListOf(initialTarget) }
     val current = stack.lastOrNull() ?: SettingsTarget(SettingsDestination.HOME)
@@ -77,6 +133,8 @@ fun PartFiveSettingsHost(
             SettingsDestination.FONT,
             SettingsDestination.PROFILES,
             SettingsDestination.PROFILE_EDIT,
+            SettingsDestination.BACKUP,
+            SettingsDestination.SECURITY,
             SettingsDestination.ABOUT,
             -> stack.add(target)
 
@@ -148,6 +206,23 @@ fun PartFiveSettingsHost(
             )
         }
 
+        SettingsDestination.BACKUP -> {
+            BackupScreen(
+                onBack = goBack,
+                highlight = current.highlight,
+                tab = current.tab,
+                viewModel = backupViewModel,
+            )
+        }
+
+        SettingsDestination.SECURITY -> {
+            SecurityScreen(
+                onBack = goBack,
+                highlight = current.highlight,
+                viewModel = securityViewModel,
+            )
+        }
+
         SettingsDestination.ABOUT -> {
             AboutScreen(
                 onBack = goBack,
@@ -185,8 +260,27 @@ fun PartFiveSettingsHost(
                         icon = Icons.Outlined.People,
                         onClick = { navigate(SettingsTarget(SettingsDestination.PROFILES)) },
                     )
+                    nav(
+                        entry = DestinationIndex.entry(SettingsDestination.BACKUP),
+                        icon = Icons.Outlined.Backup,
+                        onClick = { navigate(SettingsTarget(SettingsDestination.BACKUP)) },
+                    )
+                    nav(
+                        entry = DestinationIndex.entry(SettingsDestination.SECURITY),
+                        icon = Icons.Outlined.Lock,
+                        onClick = { navigate(SettingsTarget(SettingsDestination.SECURITY)) },
+                    )
                 }
                 group(key = "settings.about", header = R.string.section_app) {
+                    row(key = "settings_setup_guide") { shape ->
+                        FlowNavRow(
+                            title = stringResource(R.string.onboarding_welcome_title),
+                            supportingText = stringResource(R.string.onboarding_welcome_subtitle),
+                            leadingIcon = Icons.Outlined.Explore,
+                            shape = shape,
+                            onClick = { showOnboarding = true },
+                        )
+                    }
                     nav(
                         entry = DestinationIndex.entry(SettingsDestination.ABOUT),
                         icon = Icons.Outlined.Info,

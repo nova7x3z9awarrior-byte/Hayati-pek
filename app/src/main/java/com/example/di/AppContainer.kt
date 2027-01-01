@@ -3,12 +3,16 @@ package com.example.di
 import android.content.Context
 import com.example.BuildConfig
 import com.example.data.preferences.FlowPreferences
+import io.github.aedev.flow.applock.AppLock
+import io.github.aedev.flow.data.backup.BackupCoordinator
+import io.github.aedev.flow.data.backup.SpotifyPlaylistImporter
 import io.github.aedev.flow.data.contentfilter.MembersOnlyFilter
 import io.github.aedev.flow.data.engagement.HiddenContentStore
 import io.github.aedev.flow.data.feed.FeedPrefetchQueue
 import io.github.aedev.flow.data.innertube.RssSubscriptionService
 import io.github.aedev.flow.data.local.AppDatabase
 import io.github.aedev.flow.data.local.AppFontPreferences
+import io.github.aedev.flow.data.local.BackupRepository
 import io.github.aedev.flow.data.local.HomeFeedCacheRepository
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.LocalDataManager
@@ -18,6 +22,7 @@ import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.local.SearchHistoryRepository
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.ViewHistory
+import io.github.aedev.flow.data.paging.ChannelSearch
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.PendingWatchLater
 import io.github.aedev.flow.data.profile.ProfileRegistry
@@ -31,6 +36,7 @@ import io.github.aedev.flow.data.recommendation.ChannelMemoryRepository
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
+import io.github.aedev.flow.data.recommendation.OnboardingCompleter
 import io.github.aedev.flow.data.repository.ChannelAvatarRepository
 import io.github.aedev.flow.data.repository.DeArrowRepository
 import io.github.aedev.flow.data.repository.LiveChatRepository
@@ -124,6 +130,14 @@ interface AppContainer {
     val profileRepository: ProfileRepository
     val profileSwitcher: ProfileSwitcher
     val pendingWatchLater: PendingWatchLater
+
+    // Part 5 (Second Half): Backup/Importers, Onboarding & Security/App Lock
+    val appLock: AppLock
+    val backupRepository: BackupRepository
+    val spotifyPlaylistImporter: SpotifyPlaylistImporter
+    val backupCoordinator: BackupCoordinator
+    val channelSearch: ChannelSearch
+    val onboardingCompleter: OnboardingCompleter
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -405,6 +419,44 @@ class DefaultAppContainer(context: Context) : AppContainer {
         PendingWatchLater(
             context = appContext,
             playlists = { playlistRepository },
+        )
+    }
+
+    override val appLock: AppLock by lazy {
+        AppLock(
+            context = appContext,
+            preferences = playerPreferences,
+            scope = applicationScope,
+        )
+    }
+
+    override val backupRepository: BackupRepository by lazy {
+        BackupRepository(context = appContext)
+    }
+
+    override val spotifyPlaylistImporter: SpotifyPlaylistImporter by lazy {
+        SpotifyPlaylistImporter(
+            context = appContext,
+            playlists = playlistRepository,
+        )
+    }
+
+    override val backupCoordinator: BackupCoordinator by lazy {
+        BackupCoordinator(
+            context = appContext,
+            repository = backupRepository,
+            localDataManager = localDataManager,
+            spotifyImporter = spotifyPlaylistImporter,
+        )
+    }
+
+    override val channelSearch: ChannelSearch by lazy {
+        ChannelSearch()
+    }
+
+    override val onboardingCompleter: OnboardingCompleter by lazy {
+        OnboardingCompleter(
+            context = appContext,
         )
     }
 

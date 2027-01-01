@@ -272,6 +272,22 @@ class SearchHistoryRepository
             return history.filter { it.timestamp >= cutoffTime }
         }
 
+        suspend fun getSettingsBackup(): SettingsBackup {
+            val prefs = context.searchDataStore.data.first()
+            return settingsBackupOf(
+                prefs
+                    .asMap()
+                    .mapKeys { (key, _) -> key.name }
+                    .filterKeys { it in SETTING_NAMES },
+            )
+        }
+
+        suspend fun restoreSettings(backup: SettingsBackup) {
+            context.searchDataStore.edit { prefs ->
+                prefs.putAll(backup.filterNames { it in SETTING_NAMES })
+            }
+        }
+
         // Get search suggestions from YouTube API (now handled by YouTubeRepository)
         // This method is kept for backward compatibility but deprecated
         @Deprecated("Use YouTubeRepository.getSearchSuggestions() instead")

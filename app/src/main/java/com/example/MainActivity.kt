@@ -6,14 +6,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.aedev.flow.applock.hideFromRecentsWhenAsked
 import io.github.aedev.flow.ui.FlowPartOneShell
+import io.github.aedev.flow.ui.components.applock.AppLockScreen
 import io.github.aedev.flow.ui.theme.FlowFontFamily
 import io.github.aedev.flow.ui.theme.FlowTheme
 import io.github.aedev.flow.ui.theme.ThemeMode
@@ -31,6 +36,8 @@ class MainActivity : ComponentActivity() {
         val container = (application as FlowApplication).appContainer
         val localData = container.localDataManager
         val fontPrefs = container.appFontPreferences
+        container.appLock.install()
+        hideFromRecentsWhenAsked(container.appLock)
 
         setContent {
             val themeFlow = remember(localData) {
@@ -74,6 +81,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val isLocked by container.appLock.locked.collectAsStateWithLifecycle()
+
             FlowTheme(
                 themeMode = themeMode,
                 themeVariant = themeVariant,
@@ -83,12 +92,17 @@ class MainActivity : ComponentActivity() {
                 systemDarkThemeVariant = systemDarkVariant,
                 fontFamily = fontFamily,
             ) {
-                FlowPartOneShell(
-                    themeMode = themeMode,
-                    themeVariant = themeVariant,
-                    onSelectThemeMode = { mode -> scope.launch { localData.setThemeMode(mode) } },
-                    onSelectThemeVariant = { variant -> scope.launch { localData.setThemeVariant(variant) } },
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FlowPartOneShell(
+                        themeMode = themeMode,
+                        themeVariant = themeVariant,
+                        onSelectThemeMode = { mode -> scope.launch { localData.setThemeMode(mode) } },
+                        onSelectThemeVariant = { variant -> scope.launch { localData.setThemeVariant(variant) } },
+                    )
+                    if (isLocked == true) {
+                        AppLockScreen(appLock = container.appLock)
+                    }
+                }
             }
         }
     }
