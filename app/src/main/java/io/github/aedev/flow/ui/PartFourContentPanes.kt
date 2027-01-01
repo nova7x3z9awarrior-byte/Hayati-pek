@@ -57,7 +57,7 @@ import androidx.paging.LoadState
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.compose.collectAsLazyPagingItems
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.example.FlowApplication
 import com.example.R
 import io.github.aedev.flow.data.contentfilter.withoutMembersOnly

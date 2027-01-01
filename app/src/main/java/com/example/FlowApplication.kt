@@ -2,18 +2,22 @@ package com.example
 
 import android.app.Application
 import android.content.Context
-import coil.ImageLoader
-import coil.ImageLoaderFactory
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
 import com.example.di.AppContainer
 import com.example.di.DefaultAppContainer
+import okio.Path.Companion.toOkioPath
 
 /**
  * Lightweight Application entry point.
  * Avoids synchronous main-thread I/O and bounds Coil caches to protect low-RAM devices.
  */
-class FlowApplication : Application(), ImageLoaderFactory {
+class FlowApplication : Application(), SingletonImageLoader.Factory {
 
     val appContainer: AppContainer by lazy {
         DefaultAppContainer(this)
@@ -29,22 +33,27 @@ class FlowApplication : Application(), ImageLoaderFactory {
             private set
     }
 
-    override fun newImageLoader(): ImageLoader {
-        return ImageLoader.Builder(this)
-            .okHttpClient(appContainer.imageOkHttpClient)
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        return ImageLoader.Builder(context)
+            .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = { appContainer.imageOkHttpClient },
+                    ),
+                )
+            }
             .memoryCache {
-                MemoryCache.Builder(this)
-                    .maxSizePercent(0.20)
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.20)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(cacheDir.resolve("flow_image_cache"))
+                    .directory(cacheDir.resolve("flow_image_cache").toOkioPath())
                     .maxSizeBytes(40L * 1024 * 1024)
                     .build()
             }
             .crossfade(true)
-            .respectCacheHeaders(false)
             .build()
     }
 }

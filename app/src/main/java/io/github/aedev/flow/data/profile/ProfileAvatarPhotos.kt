@@ -2,15 +2,16 @@ package io.github.aedev.flow.data.profile
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Build
 import android.util.AtomicFile
-import coil.Coil
-import coil.request.CachePolicy
-import coil.request.ImageRequest
-import coil.request.SuccessResult
-import coil.size.Scale
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.size.Scale
+import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -18,7 +19,6 @@ import java.io.File
 /**
  * The photos profiles use as avatars: one square WebP per profile, named by its id. The registry only records that a
  * profile has one and when it changed, and that version is what tells a cached image apart from a new photo.
- * Adapted from Flow-Tube/Flow to use workspace Coil 2 and manual AppContainer DI.
  */
 class ProfileAvatarPhotos(
     context: Context,
@@ -43,10 +43,9 @@ class ProfileAvatarPhotos(
                     .memoryCachePolicy(CachePolicy.DISABLED)
                     .diskCachePolicy(CachePolicy.DISABLED)
                     .build()
-            val drawable = (Coil.imageLoader(context).execute(request) as? SuccessResult)?.drawable
+            val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
                 ?: return@withContext null
-            val bitmap = (drawable as? BitmapDrawable)?.bitmap ?: return@withContext null
-            write(file(id), centreSquare(bitmap, PHOTO_PX))
+            write(file(id), centreSquare(image.toBitmap(), PHOTO_PX))
             System.currentTimeMillis()
         }
 
