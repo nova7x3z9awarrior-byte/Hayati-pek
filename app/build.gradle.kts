@@ -20,6 +20,9 @@ android {
     versionCode = 1
     versionName = "1.0"
     buildConfigField("String", "APP_LANGUAGE_TAGS", "\"en\"")
+    buildConfigField("Boolean", "UPDATER_ENABLED", "false")
+    buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
+    buildConfigField("int", "NIGHTLY_RUN", "0")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -164,6 +167,8 @@ dependencies {
   implementation(libs.gson)
   implementation(libs.androidx.paging.runtime.ktx)
   implementation(libs.androidx.paging.compose)
+  implementation(libs.androidx.glance.appwidget)
+  implementation(libs.androidx.glance.material3)
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)

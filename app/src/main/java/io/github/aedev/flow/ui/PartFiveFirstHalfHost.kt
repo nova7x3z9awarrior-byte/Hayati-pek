@@ -5,11 +5,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FontDownload
+import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -42,11 +45,14 @@ import io.github.aedev.flow.ui.screens.settings.appearance.theme.ThemeViewModel
 import io.github.aedev.flow.ui.screens.settings.backup.BackupScreen
 import io.github.aedev.flow.ui.screens.settings.backup.BackupViewModel
 import io.github.aedev.flow.ui.screens.settings.index.DestinationIndex
+import io.github.aedev.flow.ui.screens.settings.notifications.NotificationSettingsScreen
 import io.github.aedev.flow.ui.screens.settings.profiles.ProfileEditScreen
 import io.github.aedev.flow.ui.screens.settings.profiles.ProfilesScreen
 import io.github.aedev.flow.ui.screens.settings.profiles.ProfilesViewModel
 import io.github.aedev.flow.ui.screens.settings.security.SecurityScreen
 import io.github.aedev.flow.ui.screens.settings.security.SecurityViewModel
+import io.github.aedev.flow.ui.screens.settings.wellbeing.WellbeingScreen
+import io.github.aedev.flow.ui.screens.settings.widgets.WidgetsSettingsScreen
 
 /**
  * In-shell host for Part 5 (First Half): upstream Flow Settings hub routing to
@@ -131,9 +137,12 @@ fun PartFiveSettingsHost(
             SettingsDestination.CUSTOM_THEME,
             SettingsDestination.CUSTOM_THEME_EDIT,
             SettingsDestination.FONT,
+            SettingsDestination.WIDGETS,
             SettingsDestination.PROFILES,
             SettingsDestination.PROFILE_EDIT,
             SettingsDestination.BACKUP,
+            SettingsDestination.NOTIFICATIONS,
+            SettingsDestination.WELLBEING,
             SettingsDestination.SECURITY,
             SettingsDestination.ABOUT,
             -> stack.add(target)
@@ -223,6 +232,27 @@ fun PartFiveSettingsHost(
             )
         }
 
+        SettingsDestination.NOTIFICATIONS -> {
+            NotificationSettingsScreen(
+                onBack = goBack,
+                highlight = current.highlight,
+            )
+        }
+
+        SettingsDestination.WELLBEING -> {
+            WellbeingScreen(
+                onBack = goBack,
+                highlight = current.highlight,
+            )
+        }
+
+        SettingsDestination.WIDGETS -> {
+            WidgetsSettingsScreen(
+                onBack = goBack,
+                highlight = current.highlight,
+            )
+        }
+
         SettingsDestination.ABOUT -> {
             AboutScreen(
                 onBack = goBack,
@@ -253,6 +283,11 @@ fun PartFiveSettingsHost(
                         icon = Icons.Outlined.FontDownload,
                         onClick = { navigate(SettingsTarget(SettingsDestination.FONT)) },
                     )
+                    nav(
+                        entry = DestinationIndex.entry(SettingsDestination.WIDGETS),
+                        icon = Icons.Outlined.Widgets,
+                        onClick = { navigate(SettingsTarget(SettingsDestination.WIDGETS)) },
+                    )
                 }
                 group(key = "settings.profiles", header = R.string.profiles_title) {
                     nav(
@@ -264,6 +299,16 @@ fun PartFiveSettingsHost(
                         entry = DestinationIndex.entry(SettingsDestination.BACKUP),
                         icon = Icons.Outlined.Backup,
                         onClick = { navigate(SettingsTarget(SettingsDestination.BACKUP)) },
+                    )
+                    nav(
+                        entry = DestinationIndex.entry(SettingsDestination.NOTIFICATIONS),
+                        icon = Icons.Outlined.Notifications,
+                        onClick = { navigate(SettingsTarget(SettingsDestination.NOTIFICATIONS)) },
+                    )
+                    nav(
+                        entry = DestinationIndex.entry(SettingsDestination.WELLBEING),
+                        icon = Icons.Outlined.HourglassTop,
+                        onClick = { navigate(SettingsTarget(SettingsDestination.WELLBEING)) },
                     )
                     nav(
                         entry = DestinationIndex.entry(SettingsDestination.SECURITY),

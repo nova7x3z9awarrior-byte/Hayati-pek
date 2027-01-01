@@ -10,20 +10,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import io.github.aedev.flow.applock.hideFromRecentsWhenAsked
 import io.github.aedev.flow.ui.FlowPartOneShell
 import io.github.aedev.flow.ui.components.applock.AppLockScreen
+import io.github.aedev.flow.ui.screens.settings.wellbeing.TimesUpLaunchEffect
+import io.github.aedev.flow.ui.screens.settings.wellbeing.TimesUpScreen
 import io.github.aedev.flow.ui.theme.FlowFontFamily
 import io.github.aedev.flow.ui.theme.FlowTheme
 import io.github.aedev.flow.ui.theme.ThemeMode
 import io.github.aedev.flow.ui.theme.ThemeVariant
 import io.github.aedev.flow.ui.theme.isEffectivelyDark
+import io.github.aedev.flow.widget.core.FlowWidgets
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -37,7 +45,14 @@ class MainActivity : ComponentActivity() {
         val localData = container.localDataManager
         val fontPrefs = container.appFontPreferences
         container.appLock.install()
+        container.appMotionScale.install(this)
         hideFromRecentsWhenAsked(container.appLock)
+
+        lifecycleScope.launch(Dispatchers.Default) {
+            launch { FlowWidgets.observeThemeChanges(applicationContext) }
+            launch { container.widgetContentSync().startIfPlaced() }
+            container.nowPlayingWidgetPublisher.repairStalePlayback()
+        }
 
         setContent {
             val themeFlow = remember(localData) {
@@ -82,6 +97,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val isLocked by container.appLock.locked.collectAsStateWithLifecycle()
+            var showTimesUp by rememberSaveable { mutableStateOf(false) }
 
             FlowTheme(
                 themeMode = themeMode,
@@ -92,6 +108,9 @@ class MainActivity : ComponentActivity() {
                 systemDarkThemeVariant = systemDarkVariant,
                 fontFamily = fontFamily,
             ) {
+                TimesUpLaunchEffect(enabled = isLocked != true) {
+                    showTimesUp = true
+                }
                 Box(modifier = Modifier.fillMaxSize()) {
                     FlowPartOneShell(
                         themeMode = themeMode,
@@ -99,6 +118,9 @@ class MainActivity : ComponentActivity() {
                         onSelectThemeMode = { mode -> scope.launch { localData.setThemeMode(mode) } },
                         onSelectThemeVariant = { variant -> scope.launch { localData.setThemeVariant(variant) } },
                     )
+                    if (showTimesUp) {
+                        TimesUpScreen(onClose = { showTimesUp = false })
+                    }
                     if (isLocked == true) {
                         AppLockScreen(appLock = container.appLock)
                     }

@@ -16,12 +16,15 @@ import io.github.aedev.flow.data.local.BackupRepository
 import io.github.aedev.flow.data.local.HomeFeedCacheRepository
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.LocalDataManager
+import io.github.aedev.flow.data.local.NotificationRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.PlaylistCoverStore
 import io.github.aedev.flow.data.local.PlaylistRepository
+import io.github.aedev.flow.data.local.PrivacyGate
 import io.github.aedev.flow.data.local.SearchHistoryRepository
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.ViewHistory
+import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.paging.ChannelSearch
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.PendingWatchLater
@@ -37,6 +40,7 @@ import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
 import io.github.aedev.flow.data.recommendation.OnboardingCompleter
+import io.github.aedev.flow.data.recommendation.music.MusicStatsStorage
 import io.github.aedev.flow.data.repository.ChannelAvatarRepository
 import io.github.aedev.flow.data.repository.DeArrowRepository
 import io.github.aedev.flow.data.repository.LiveChatRepository
@@ -47,14 +51,34 @@ import io.github.aedev.flow.data.repository.YouTubePlaylistRepository
 import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.data.search.SearchSuggestionsRepository
 import io.github.aedev.flow.data.shorts.ChannelReelIndex
+import io.github.aedev.flow.data.stats.LinkedWatchTime
+import io.github.aedev.flow.data.stats.RecapImageResolver
+import io.github.aedev.flow.data.stats.VideoStatsRecorder
+import io.github.aedev.flow.data.subscriptions.ChannelCollabIndex
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
+import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
+import io.github.aedev.flow.data.subscriptions.SubscriptionLengthTopUp
+import io.github.aedev.flow.data.update.AppRelease
+import io.github.aedev.flow.data.wellbeing.DailyLimitStore
 import io.github.aedev.flow.network.AppProxyManager
 import io.github.aedev.flow.network.ImageRequestLog
 import io.github.aedev.flow.network.SharedConnectionPool
 import io.github.aedev.flow.network.VpnStateMonitor
+import io.github.aedev.flow.notification.BreakReminderTimer
+import io.github.aedev.flow.notification.DailyLimitGuard
+import io.github.aedev.flow.notification.SubscriptionInbox
 import io.github.aedev.flow.ui.screens.home.HomeFeedSources
 import io.github.aedev.flow.ui.screens.home.HomeLaneYieldRecorder
+import io.github.aedev.flow.ui.utils.AppMotionScale
+import io.github.aedev.flow.widget.core.WidgetEntryPoint
+import io.github.aedev.flow.widget.core.refresh.WidgetContentSync
+import io.github.aedev.flow.widget.downloads.DownloadsSource
+import io.github.aedev.flow.widget.nowplaying.NowPlayingWidgetPublisher
+import io.github.aedev.flow.widget.onrepeat.OnRepeatSource
+import io.github.aedev.flow.widget.playlist.PlaylistWidgetSource
+import io.github.aedev.flow.widget.recent.RecentlyPlayedSource
+import io.github.aedev.flow.widget.week.WeekSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +94,7 @@ import java.util.concurrent.TimeUnit
  * Lightweight manual dependency injection container for Flow.
  * All heavy components (Room v36, OkHttp/Ktor clients, FlowNeuroEngine, API repos) initialize lazily on first use.
  */
-interface AppContainer {
+interface AppContainer : WidgetEntryPoint {
     val flowPreferences: FlowPreferences
     val playerPreferences: PlayerPreferences
     val deviceDatabase: AppDatabase
@@ -138,6 +162,24 @@ interface AppContainer {
     val backupCoordinator: BackupCoordinator
     val channelSearch: ChannelSearch
     val onboardingCompleter: OnboardingCompleter
+
+    // Part 6 (First Half): Notifications, Digital Wellbeing & Jetpack Glance Widgets
+    val notificationRepository: NotificationRepository
+    val privacyGate: PrivacyGate
+    val subscriptionInbox: SubscriptionInbox
+    val channelCollabIndex: ChannelCollabIndex
+    val subscriptionFeedRepository: SubscriptionFeedRepository
+    val dailyLimitStore: DailyLimitStore
+    val dailyLimitGuard: DailyLimitGuard
+    val breakReminderTimer: BreakReminderTimer
+    val videoStatsRecorder: VideoStatsRecorder
+    val musicStatsProvider: suspend () -> MusicStatsStorage.SerializableStats
+    val linkedWatchTime: LinkedWatchTime
+    val recapImageResolver: RecapImageResolver
+    val nowPlayingWidgetPublisher: NowPlayingWidgetPublisher
+    val appMotionScale: AppMotionScale
+    val checkAppUpdateRelease: suspend () -> AppRelease?
+    val onChannelAutoDownloads: suspend (List<Video>) -> Unit
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -459,6 +501,154 @@ class DefaultAppContainer(context: Context) : AppContainer {
             context = appContext,
         )
     }
+
+    // ===== Part 6 (First Half): Notifications, Wellbeing, Stats & Widgets =====
+
+    override val notificationRepository: NotificationRepository by lazy {
+        NotificationRepository(profileDatabase.notificationDao())
+    }
+
+    override val privacyGate: PrivacyGate by lazy {
+        PrivacyGate(playerPreferences)
+    }
+
+    override val subscriptionInbox: SubscriptionInbox by lazy {
+        SubscriptionInbox(
+            inbox = notificationRepository,
+            preferences = playerPreferences,
+            subscriptions = subscriptionRepository,
+        )
+    }
+
+    override val channelCollabIndex: ChannelCollabIndex by lazy {
+        ChannelCollabIndex()
+    }
+
+    override val subscriptionFeedRepository: SubscriptionFeedRepository by lazy {
+        SubscriptionFeedRepository(
+            subscriptionRepository = subscriptionRepository,
+            rssSubscriptionService = rssSubscriptionService,
+            cacheDao = profileDatabase.cacheDao(),
+            database = profileDatabase,
+            playerPreferences = playerPreferences,
+            collabIndex = channelCollabIndex,
+            subscriptionGroupDao = profileDatabase.subscriptionGroupDao(),
+            inbox = subscriptionInbox,
+            lengthTopUp = SubscriptionLengthTopUp(channelUploadsClient),
+        )
+    }
+
+    override val dailyLimitStore: DailyLimitStore by lazy {
+        DailyLimitStore(appContext)
+    }
+
+    override val dailyLimitGuard: DailyLimitGuard by lazy {
+        DailyLimitGuard(
+            context = appContext,
+            store = dailyLimitStore,
+            scope = applicationScope,
+        )
+    }
+
+    override val breakReminderTimer: BreakReminderTimer by lazy {
+        BreakReminderTimer(
+            context = appContext,
+            settings = localDataManager,
+            scope = applicationScope,
+        )
+    }
+
+    override val videoStatsRecorder: VideoStatsRecorder by lazy {
+        VideoStatsRecorder(
+            appContext = appContext,
+            watchHistoryDao = profileDatabase.watchHistoryDao(),
+            privacyGate = privacyGate,
+        )
+    }
+
+    override val musicStatsProvider: suspend () -> MusicStatsStorage.SerializableStats by lazy {
+        { MusicStatsStorage.SerializableStats() }
+    }
+
+    override val linkedWatchTime: LinkedWatchTime by lazy {
+        LinkedWatchTime(
+            appContext = appContext,
+            videoStats = videoStatsRecorder,
+            musicStatsProvider = musicStatsProvider,
+        )
+    }
+
+    override val recapImageResolver: RecapImageResolver by lazy {
+        RecapImageResolver(
+            context = appContext,
+            subscriptions = subscriptionRepository,
+            repository = youTubeRepository,
+            networkDispatcher = networkIoDispatcher,
+        )
+    }
+
+    private val recentlyPlayedSourceInstance: RecentlyPlayedSource by lazy {
+        RecentlyPlayedSource(viewHistory)
+    }
+
+    private val downloadsSourceInstance: DownloadsSource by lazy {
+        DownloadsSource(deviceDatabase.downloadDao())
+    }
+
+    private val onRepeatSourceInstance: OnRepeatSource by lazy {
+        OnRepeatSource()
+    }
+
+    private val playlistWidgetSourceInstance: PlaylistWidgetSource by lazy {
+        PlaylistWidgetSource(
+            context = appContext,
+            playlists = playlistRepository,
+            remotePlaylists = youTubePlaylistRepository,
+        )
+    }
+
+    private val weekSourceInstance: WeekSource by lazy {
+        WeekSource(
+            videoStats = videoStatsRecorder,
+            images = recapImageResolver,
+            musicStatsProvider = musicStatsProvider,
+        )
+    }
+
+    private val widgetContentSyncInstance: WidgetContentSync by lazy {
+        WidgetContentSync(
+            context = appContext,
+            recentlyPlayed = recentlyPlayedSourceInstance,
+            downloads = downloadsSourceInstance,
+            onRepeat = onRepeatSourceInstance,
+            playlists = playlistWidgetSourceInstance,
+            week = weekSourceInstance,
+        )
+    }
+
+    override fun recentlyPlayedSource(): RecentlyPlayedSource = recentlyPlayedSourceInstance
+
+    override fun downloadsSource(): DownloadsSource = downloadsSourceInstance
+
+    override fun onRepeatSource(): OnRepeatSource = onRepeatSourceInstance
+
+    override fun playlistWidgetSource(): PlaylistWidgetSource = playlistWidgetSourceInstance
+
+    override fun weekSource(): WeekSource = weekSourceInstance
+
+    override fun widgetContentSync(): WidgetContentSync = widgetContentSyncInstance
+
+    override val nowPlayingWidgetPublisher: NowPlayingWidgetPublisher by lazy {
+        NowPlayingWidgetPublisher(context = appContext)
+    }
+
+    override val appMotionScale: AppMotionScale by lazy {
+        AppMotionScale(preferences = playerPreferences)
+    }
+
+    override val checkAppUpdateRelease: suspend () -> AppRelease? = { null }
+
+    override val onChannelAutoDownloads: suspend (List<Video>) -> Unit = { }
 
     private companion object {
         const val HOME_PREFETCH_AHEAD_ITEMS = 12

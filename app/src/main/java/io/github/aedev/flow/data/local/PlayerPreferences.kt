@@ -2,16 +2,21 @@ package io.github.aedev.flow.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.aedev.flow.applock.AppLockSettings
 import io.github.aedev.flow.applock.DEFAULT_APP_LOCK_DELAY_MINUTES
 import io.github.aedev.flow.data.music.podcast.MusicPodcasts
 import io.github.aedev.flow.data.profile.StoreScope
+import io.github.aedev.flow.notification.UpcomingReminder
+import io.github.aedev.flow.notification.WaitingVideo
+import io.github.aedev.flow.utils.NetworkState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -87,9 +92,49 @@ class PlayerPreferences(
         val AUTO_BACKUP_FREQUENCY = stringPreferencesKey("auto_backup_frequency")
         val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
         val AUTO_BACKUP_TYPE = stringPreferencesKey("auto_backup_type")
+        val DEEP_FLOW_SCROBBLE = booleanPreferencesKey("deep_flow_scrobble")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val NOTIF_SHORTS_ENABLED = booleanPreferencesKey("notif_shorts_enabled")
+        val NOTIF_SCHEDULED_ENABLED = booleanPreferencesKey("notif_scheduled_enabled")
+        val NOTIF_REMINDERS_ENABLED = booleanPreferencesKey("notif_reminders_enabled")
+        val NOTIF_GENERAL_ENABLED = booleanPreferencesKey("notif_general_enabled")
+        val NOTIF_MUTED_SHORTS_CHANNELS = stringSetPreferencesKey("notif_muted_shorts_channels")
+        val NOTIF_MUTED_LIVE_CHANNELS = stringSetPreferencesKey("notif_muted_live_channels")
+        val SUBSCRIPTION_SHOW_SHORTS = booleanPreferencesKey("subscription_show_shorts")
+        val SUBSCRIPTION_CHECK_INTERVAL_MINUTES = intPreferencesKey("subscription_check_interval_minutes")
+        val INBOX_FEED_SINCE = longPreferencesKey("inbox_feed_since")
+        val INBOX_SOURCE = stringPreferencesKey("inbox_source")
+        val AUTO_DOWNLOAD_CHANNELS = stringSetPreferencesKey("auto_download_channels")
+        val UPCOMING_VIDEO_REMINDER_IDS = stringSetPreferencesKey("upcoming_video_reminder_ids")
+        val UPCOMING_VIDEO_REMINDERS = stringPreferencesKey("upcoming_video_reminders")
+        val NOTIF_WAITING_VIDEOS = stringPreferencesKey("notif_waiting_videos")
+        val SUBSCRIPTION_COLLABORATIONS_ENABLED = booleanPreferencesKey("subscription_collaborations_enabled")
+        val SUBS_GROUPS_ENABLED = booleanPreferencesKey("subs_groups_enabled")
+        val SUBS_HIDDEN_GROUPS = stringSetPreferencesKey("subs_hidden_groups")
+        val SUBS_GROUPS_OUT_OF_ALL = stringSetPreferencesKey("subs_groups_out_of_all")
+        val SUBS_LAST_REFRESH_TIME = longPreferencesKey("subs_last_refresh_time")
+        val SUBS_LAST_REFRESHED_COUNT = intPreferencesKey("subs_last_refreshed_count")
+        val MUSIC_PLAYER_BACKGROUND_STYLE = stringPreferencesKey("music_player_background_style")
 
         internal fun readsWatchedTitles(preferences: Preferences): Boolean =
             preferences[HOME_TITLE_PHRASES] ?: true
+    }
+
+    private object DeviceKeys {
+        private val names = mutableSetOf<String>()
+
+        private fun <T> device(key: Preferences.Key<T>): Preferences.Key<T> = key.also { names += it.name }
+
+        val THUMBNAIL_QUALITY_WIFI = device(stringPreferencesKey("thumbnail_quality_wifi"))
+        val THUMBNAIL_QUALITY_CELLULAR = device(stringPreferencesKey("thumbnail_quality_cellular"))
+        val NOTIF_DOWNLOADS_ENABLED = device(booleanPreferencesKey("notif_downloads_enabled"))
+        val NOTIF_UPDATES_ENABLED = device(booleanPreferencesKey("notif_updates_enabled"))
+        val UPDATE_PAGE_ON_LAUNCH = device(booleanPreferencesKey("update_page_on_launch"))
+        val CHANNEL_AUTO_DOWNLOAD_ENABLED = device(booleanPreferencesKey("channel_auto_download_enabled"))
+        val CHANNEL_AUTO_DOWNLOAD_SHORTS = device(booleanPreferencesKey("channel_auto_download_shorts"))
+        val ANIMATIONS_IGNORE_SYSTEM = device(booleanPreferencesKey("animations_ignore_system"))
+
+        val allNames: Set<String> get() = names
     }
 
     val homeTitlePhrases: Flow<Boolean> =
@@ -212,6 +257,248 @@ class PlayerPreferences(
         }
     }
 
+    val notificationsEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.NOTIFICATIONS_ENABLED] ?: true }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    val notifShortsEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.NOTIF_SHORTS_ENABLED] ?: true }
+
+    suspend fun setNotifShortsEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.NOTIF_SHORTS_ENABLED] = enabled
+        }
+    }
+
+    val notifScheduledEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.NOTIF_SCHEDULED_ENABLED] ?: true }
+
+    suspend fun setNotifScheduledEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.NOTIF_SCHEDULED_ENABLED] = enabled
+        }
+    }
+
+    val mutedShortsChannels: Flow<Set<String>> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.NOTIF_MUTED_SHORTS_CHANNELS].orEmpty() }
+
+    suspend fun setChannelShortsMuted(
+        channelId: String,
+        muted: Boolean,
+    ) {
+        if (channelId.isBlank()) return
+        context.playerPreferencesDataStore.edit { preferences ->
+            val current = preferences[Keys.NOTIF_MUTED_SHORTS_CHANNELS].orEmpty()
+            preferences[Keys.NOTIF_MUTED_SHORTS_CHANNELS] = if (muted) current + channelId else current - channelId
+        }
+    }
+
+    val mutedLiveChannels: Flow<Set<String>> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.NOTIF_MUTED_LIVE_CHANNELS].orEmpty() }
+
+    suspend fun setChannelLiveMuted(
+        channelId: String,
+        muted: Boolean,
+    ) {
+        if (channelId.isBlank()) return
+        context.playerPreferencesDataStore.edit { preferences ->
+            val current = preferences[Keys.NOTIF_MUTED_LIVE_CHANNELS].orEmpty()
+            preferences[Keys.NOTIF_MUTED_LIVE_CHANNELS] = if (muted) current + channelId else current - channelId
+        }
+    }
+
+    val notifDownloadsEnabled: Flow<Boolean> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> preferences[DeviceKeys.NOTIF_DOWNLOADS_ENABLED] ?: true }
+
+    suspend fun setNotifDownloadsEnabled(enabled: Boolean) {
+        context.devicePreferencesDataStore.edit { preferences ->
+            preferences[DeviceKeys.NOTIF_DOWNLOADS_ENABLED] = enabled
+        }
+    }
+
+    val notifRemindersEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.NOTIF_REMINDERS_ENABLED] ?: true }
+
+    suspend fun setNotifRemindersEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.NOTIF_REMINDERS_ENABLED] = enabled
+        }
+    }
+
+    val notifUpdatesEnabled: Flow<Boolean> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> preferences[DeviceKeys.NOTIF_UPDATES_ENABLED] ?: true }
+
+    suspend fun setNotifUpdatesEnabled(enabled: Boolean) {
+        context.devicePreferencesDataStore.edit { preferences ->
+            preferences[DeviceKeys.NOTIF_UPDATES_ENABLED] = enabled
+        }
+    }
+
+    val updatePageOnLaunch: Flow<Boolean> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> preferences[DeviceKeys.UPDATE_PAGE_ON_LAUNCH] ?: true }
+
+    suspend fun setUpdatePageOnLaunch(enabled: Boolean) {
+        context.devicePreferencesDataStore.edit { preferences ->
+            preferences[DeviceKeys.UPDATE_PAGE_ON_LAUNCH] = enabled
+        }
+    }
+
+    val notifGeneralEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.NOTIF_GENERAL_ENABLED] ?: true }
+
+    suspend fun setNotifGeneralEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.NOTIF_GENERAL_ENABLED] = enabled
+        }
+    }
+
+    val subscriptionCheckIntervalMinutes: Flow<Int> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SUBSCRIPTION_CHECK_INTERVAL_MINUTES] ?: 360 }
+
+    suspend fun setSubscriptionCheckIntervalMinutes(minutes: Int) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SUBSCRIPTION_CHECK_INTERVAL_MINUTES] = minutes
+        }
+    }
+
+    val subscriptionShowShorts: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SUBSCRIPTION_SHOW_SHORTS] ?: true }
+
+    val effectiveSubscriptionShowShorts: Flow<Boolean> =
+        combine(shortsContentEnabled, subscriptionShowShorts) { master, own -> master && own }
+
+    suspend fun setSubscriptionShowShorts(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SUBSCRIPTION_SHOW_SHORTS] = enabled
+        }
+    }
+
+    suspend fun inboxFeedSince(initial: Long): Long {
+        context.playerPreferencesDataStore.data
+            .first()[Keys.INBOX_FEED_SINCE]
+            ?.let { return it }
+        var since = initial
+        context.playerPreferencesDataStore.edit { preferences ->
+            since = preferences[Keys.INBOX_FEED_SINCE] ?: initial.also { preferences[Keys.INBOX_FEED_SINCE] = it }
+        }
+        return since
+    }
+
+    val inboxSource: Flow<InboxSource> =
+        context.playerPreferencesDataStore.data
+            .map { preferences ->
+                preferences[Keys.INBOX_SOURCE]
+                    ?.let { stored -> InboxSource.entries.firstOrNull { it.name == stored } }
+                    ?: InboxSource.ALL
+            }.distinctUntilChanged()
+
+    suspend fun setInboxSource(source: InboxSource) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.INBOX_SOURCE] = source.name
+        }
+    }
+
+    val channelAutoDownloadEnabled: Flow<Boolean> =
+        context.devicePreferencesDataStore.data.map { it[DeviceKeys.CHANNEL_AUTO_DOWNLOAD_ENABLED] ?: false }
+
+    val channelAutoDownloadShorts: Flow<Boolean> =
+        context.devicePreferencesDataStore.data.map { it[DeviceKeys.CHANNEL_AUTO_DOWNLOAD_SHORTS] ?: false }
+
+    val autoDownloadChannels: Flow<Set<String>> =
+        context.playerPreferencesDataStore.data.map { it[Keys.AUTO_DOWNLOAD_CHANNELS].orEmpty() }
+
+    val upcomingVideoReminderIds: Flow<Set<String>> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.UPCOMING_VIDEO_REMINDER_IDS].orEmpty() }
+
+    suspend fun setUpcomingVideoReminder(
+        videoId: String,
+        enabled: Boolean,
+    ) {
+        if (videoId.isBlank()) return
+        context.playerPreferencesDataStore.edit { preferences ->
+            val current = preferences[Keys.UPCOMING_VIDEO_REMINDER_IDS].orEmpty()
+            preferences[Keys.UPCOMING_VIDEO_REMINDER_IDS] =
+                if (enabled) current + videoId else current - videoId
+            if (!enabled) preferences.writeReminders(preferences.readReminders().filterNot { it.videoId == videoId })
+        }
+    }
+
+    val upcomingReminders: Flow<List<UpcomingReminder>> =
+        context.playerPreferencesDataStore.data.map { preferences -> preferences.readReminders() }
+
+    suspend fun saveUpcomingReminder(reminder: UpcomingReminder) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences.writeReminders(preferences.readReminders().filterNot { it.videoId == reminder.videoId } + reminder)
+        }
+    }
+
+    internal val waitingVideos: Flow<List<WaitingVideo>> =
+        context.playerPreferencesDataStore.data.map { preferences ->
+            preferences[Keys.NOTIF_WAITING_VIDEOS]
+                ?.let { runCatching { MusicPodcastsJson.decodeFromString<List<WaitingVideo>>(it) }.getOrNull() }
+                .orEmpty()
+        }
+
+    internal suspend fun setWaitingVideos(videos: List<WaitingVideo>) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            if (videos.isEmpty()) {
+                preferences.remove(Keys.NOTIF_WAITING_VIDEOS)
+            } else {
+                preferences[Keys.NOTIF_WAITING_VIDEOS] = MusicPodcastsJson.encodeToString(videos)
+            }
+        }
+    }
+
+    private fun Preferences.readReminders(): List<UpcomingReminder> =
+        this[Keys.UPCOMING_VIDEO_REMINDERS]
+            ?.let { runCatching { MusicPodcastsJson.decodeFromString<List<UpcomingReminder>>(it) }.getOrNull() }
+            .orEmpty()
+
+    private fun MutablePreferences.writeReminders(reminders: List<UpcomingReminder>) {
+        if (reminders.isEmpty()) {
+            remove(Keys.UPCOMING_VIDEO_REMINDERS)
+        } else {
+            this[Keys.UPCOMING_VIDEO_REMINDERS] = MusicPodcastsJson.encodeToString(reminders)
+        }
+    }
+
+    val thumbnailQualityWifi: Flow<ThumbnailQuality> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> ThumbnailQuality.fromName(preferences[DeviceKeys.THUMBNAIL_QUALITY_WIFI]) }
+
+    val thumbnailQualityCellular: Flow<ThumbnailQuality> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> ThumbnailQuality.fromName(preferences[DeviceKeys.THUMBNAIL_QUALITY_CELLULAR]) }
+
+    suspend fun currentThumbnailQuality(): ThumbnailQuality =
+        ThumbnailQuality.effective(NetworkState.isOnWifi(context), thumbnailQualityWifi.first(), thumbnailQualityCellular.first())
+
+    val deepFlowScrobble: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.DEEP_FLOW_SCROBBLE] ?: false }
+
+    val animationsIgnoreSystem: Flow<Boolean> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> preferences[DeviceKeys.ANIMATIONS_IGNORE_SYSTEM] ?: false }
+
     val appLockSettings: Flow<AppLockSettings> =
         context.devicePreferencesDataStore.data
             .map { preferences ->
@@ -305,6 +592,49 @@ class PlayerPreferences(
             runCatching { MusicPodcastsJson.decodeFromString(MusicPodcasts.serializer(), raw) }.getOrNull()
         } ?: MusicPodcasts()
 
+    val subscriptionCollaborationsEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SUBSCRIPTION_COLLABORATIONS_ENABLED] ?: true }
+
+    val subscriptionGroupsEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SUBS_GROUPS_ENABLED] ?: true }
+
+    val subscriptionHiddenGroups: Flow<Set<String>> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SUBS_HIDDEN_GROUPS].orEmpty() }
+
+    val subscriptionGroupsOutOfAll: Flow<Set<String>> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SUBS_GROUPS_OUT_OF_ALL].orEmpty() }
+
+    suspend fun setSubscriptionLastRefresh(
+        timeMillis: Long,
+        count: Int,
+    ) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SUBS_LAST_REFRESH_TIME] = timeMillis
+            preferences[Keys.SUBS_LAST_REFRESHED_COUNT] = count
+        }
+    }
+
+    val musicPlayerBackgroundStyle: Flow<MusicPlayerBackgroundStyle> =
+        context.playerPreferencesDataStore.data
+            .map { preferences ->
+                runCatching {
+                    MusicPlayerBackgroundStyle.valueOf(
+                        preferences[Keys.MUSIC_PLAYER_BACKGROUND_STYLE]
+                            ?: MusicPlayerBackgroundStyle.BLUR_GRADIENT.name,
+                    )
+                }.getOrDefault(MusicPlayerBackgroundStyle.BLUR_GRADIENT)
+            }
+
+    suspend fun setMusicPlayerBackgroundStyle(style: MusicPlayerBackgroundStyle) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.MUSIC_PLAYER_BACKGROUND_STYLE] = style.name
+        }
+    }
+
     suspend fun getExportData(includeDevice: Boolean = true): SettingsBackup {
         val profilePrefs = context.playerPreferencesDataStore.data.first()
         val combined =
@@ -325,7 +655,7 @@ class PlayerPreferences(
     ) {
         val filtered = backup.filterNames { it !in ownedElsewhere }
         val deviceKeys =
-            setOf(
+            DeviceKeys.allNames + setOf(
                 Keys.APP_LOCK_ENABLED.name,
                 Keys.APP_LOCK_DELAY_MINUTES.name,
                 Keys.APP_LOCK_HIDE_IN_RECENTS.name,
@@ -343,6 +673,31 @@ class PlayerPreferences(
 
     internal companion object {
         val MusicPodcastsJson = Json { ignoreUnknownKeys = true }
-        val DEVICE_KEY_NAMES: Set<String> = emptySet()
+        val DEVICE_KEY_NAMES: Set<String> get() = DeviceKeys.allNames
     }
+}
+
+/** Which followed channels fill the notification inbox. */
+enum class InboxSource {
+    ALL,
+    BELLED,
+}
+
+enum class MusicPlainControlColors {
+    MONOCHROME,
+    APP_THEME,
+}
+
+enum class MusicPlayerBackgroundStyle {
+    BLUR_GRADIENT,
+    BLUR,
+    GRADIENT,
+    IMMERSIVE,
+    DEFAULT,
+    COLOR,
+    COVER_COLOURS,
+    MOVING_COLOURS,
+    LIQUID,
+    SHAPES,
+    BLACK,
 }

@@ -9,6 +9,7 @@ import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.NO_LIKES
 import io.github.aedev.flow.data.local.SPOTIFY_MAX_SONGS_PER_PLAYLIST
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+import io.github.aedev.flow.notification.NotificationHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -453,6 +454,10 @@ class BackupCoordinator(
                     } catch (e: Exception) {
                         failed(R.string.import_failed_template, e)
                     }
+                NotificationHelper.cancelImportNotification(context)
+                if (notify && outcome is BackupOperation.Succeeded && NotificationHelper.hasNotificationPermission(context)) {
+                    NotificationHelper.showImportComplete(context, label, 0, outcome.message)
+                }
                 _operation.value = outcome
             }
             return true
@@ -466,6 +471,9 @@ class BackupCoordinator(
         ) {
             val headline = if (notify) context.getString(R.string.importing_label, label) else label
             _operation.value = BackupOperation.Running(headline, current, total)
+            if (notify && NotificationHelper.hasNotificationPermission(context)) {
+                NotificationHelper.showImportProgress(context, label, current, total)
+            }
         }
 
         private fun failed(

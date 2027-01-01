@@ -11,6 +11,11 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.example.di.AppContainer
 import com.example.di.DefaultAppContainer
+import io.github.aedev.flow.notification.AutoBackupWorker
+import io.github.aedev.flow.notification.BackgroundCheckScheduler
+import io.github.aedev.flow.notification.NotificationHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
 
 /**
@@ -26,6 +31,20 @@ class FlowApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         appContext = applicationContext
+        NotificationHelper.createNotificationChannels(this)
+        val container = appContainer
+        container.breakReminderTimer.install()
+        container.dailyLimitGuard.install()
+        container.applicationScope.launch(Dispatchers.IO) {
+            launch { AutoBackupWorker.keepScheduled(this@FlowApplication) }
+            launch {
+                BackgroundCheckScheduler.follow(
+                    context = this@FlowApplication,
+                    preferences = container.playerPreferences,
+                    subscriptions = container.subscriptionRepository.getAllSubscriptions(),
+                )
+            }
+        }
     }
 
     companion object {
