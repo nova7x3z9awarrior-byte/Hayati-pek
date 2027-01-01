@@ -8,14 +8,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.preferences.FlowThemePreferences
 import io.github.aedev.flow.ui.FlowPartOneShell
+import io.github.aedev.flow.ui.theme.FlowFontFamily
 import io.github.aedev.flow.ui.theme.FlowTheme
+import io.github.aedev.flow.ui.theme.ThemeMode
+import io.github.aedev.flow.ui.theme.ThemeVariant
 import io.github.aedev.flow.ui.theme.isEffectivelyDark
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -24,16 +28,40 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val prefs = (application as FlowApplication).appContainer.flowPreferences
+        val container = (application as FlowApplication).appContainer
+        val localData = container.localDataManager
+        val fontPrefs = container.appFontPreferences
 
         setContent {
-            val themeState by prefs.themeFlow.collectAsStateWithLifecycle(
-                initialValue = FlowThemePreferences()
+            val themeFlow = remember(localData) {
+                combine(
+                    combine(localData.themeMode, localData.themeVariant, ::Pair),
+                    combine(localData.activeCustomTheme, localData.systemLightThemeMode, ::Pair),
+                    combine(localData.systemDarkThemeMode, localData.systemDarkThemeVariant, ::Pair),
+                ) { (mode, variant), (custom, lightMode), (darkMode, darkVariant) ->
+                    Triple(mode to variant, custom to lightMode, darkMode to darkVariant)
+                }
+            }
+            val themeState by themeFlow.collectAsStateWithLifecycle(
+                initialValue = Triple(
+                    ThemeMode.SYSTEM to ThemeVariant.DARK,
+                    null to ThemeMode.DARK,
+                    ThemeMode.DARK to ThemeVariant.DARK,
+                )
             )
+            val fontFamily by fontPrefs.fontFamily.collectAsStateWithLifecycle(
+                initialValue = FlowFontFamily
+            )
+            val (modeVariant, customLight, darkPair) = themeState
+            val (themeMode, themeVariant) = modeVariant
+            val (customTheme, systemLightMode) = customLight
+            val (systemDarkMode, systemDarkVariant) = darkPair
             val scope = rememberCoroutineScope()
-            val isDark = themeState.themeMode.isEffectivelyDark(
+            val isDark = themeMode.isEffectivelyDark(
                 isSystemDark = isSystemInDarkTheme(),
-                themeVariant = themeState.themeVariant,
+                themeVariant = themeVariant,
+                systemLightThemeMode = systemLightMode,
+                systemDarkThemeMode = systemDarkMode,
             )
 
             val view = LocalView.current
@@ -47,14 +75,19 @@ class MainActivity : ComponentActivity() {
             }
 
             FlowTheme(
-                themeMode = themeState.themeMode,
-                themeVariant = themeState.themeVariant,
+                themeMode = themeMode,
+                themeVariant = themeVariant,
+                customTheme = customTheme,
+                systemLightThemeMode = systemLightMode,
+                systemDarkThemeMode = systemDarkMode,
+                systemDarkThemeVariant = systemDarkVariant,
+                fontFamily = fontFamily,
             ) {
                 FlowPartOneShell(
-                    themeMode = themeState.themeMode,
-                    themeVariant = themeState.themeVariant,
-                    onSelectThemeMode = { mode -> scope.launch { prefs.setThemeMode(mode) } },
-                    onSelectThemeVariant = { variant -> scope.launch { prefs.setThemeVariant(variant) } },
+                    themeMode = themeMode,
+                    themeVariant = themeVariant,
+                    onSelectThemeMode = { mode -> scope.launch { localData.setThemeMode(mode) } },
+                    onSelectThemeVariant = { variant -> scope.launch { localData.setThemeVariant(variant) } },
                 )
             }
         }

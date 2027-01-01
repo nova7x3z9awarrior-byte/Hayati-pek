@@ -75,6 +75,9 @@ class PlayerPreferences(
         val SHORTS_CONTENT_ENABLED = booleanPreferencesKey("shorts_content_enabled")
         val HOME_SHORTS_SHELF_ENABLED = booleanPreferencesKey("home_shorts_shelf_enabled")
         val HOME_SUBSCRIPTIONS_ENABLED = booleanPreferencesKey("home_subscriptions_enabled")
+        val SHOW_PROFILE_IN_TOP_BAR = booleanPreferencesKey("show_profile_in_top_bar")
+        val SETTINGS_IN_PROFILE_MENU = booleanPreferencesKey("settings_in_profile_menu")
+        val SHOW_NOTIFICATIONS_IN_TOP_BAR = booleanPreferencesKey("show_notifications_in_top_bar")
 
         internal fun readsWatchedTitles(preferences: Preferences): Boolean =
             preferences[HOME_TITLE_PHRASES] ?: true
@@ -160,6 +163,36 @@ class PlayerPreferences(
         context.playerPreferencesDataStore.data
             .map { preferences -> preferences[Keys.HOME_SUBSCRIPTIONS_ENABLED] ?: true }
 
+    val showProfileInTopBar: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SHOW_PROFILE_IN_TOP_BAR] ?: true }
+
+    suspend fun setShowProfileInTopBar(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SHOW_PROFILE_IN_TOP_BAR] = enabled
+        }
+    }
+
+    val settingsInProfileMenu: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SETTINGS_IN_PROFILE_MENU] ?: false }
+
+    suspend fun setSettingsInProfileMenu(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SETTINGS_IN_PROFILE_MENU] = enabled
+        }
+    }
+
+    val showNotificationsInTopBar: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SHOW_NOTIFICATIONS_IN_TOP_BAR] ?: true }
+
+    suspend fun setShowNotificationsInTopBar(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SHOW_NOTIFICATIONS_IN_TOP_BAR] = enabled
+        }
+    }
+
     val musicPodcasts: Flow<MusicPodcasts> =
         context.playerPreferencesDataStore.data
             .map { preferences -> preferences.musicPodcasts() }
@@ -178,7 +211,8 @@ class PlayerPreferences(
             runCatching { MusicPodcastsJson.decodeFromString(MusicPodcasts.serializer(), raw) }.getOrNull()
         } ?: MusicPodcasts()
 
-    private companion object {
+    internal companion object {
         val MusicPodcastsJson = Json { ignoreUnknownKeys = true }
+        val DEVICE_KEY_NAMES: Set<String> = emptySet()
     }
 }

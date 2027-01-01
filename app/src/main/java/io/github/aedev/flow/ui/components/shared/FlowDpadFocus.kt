@@ -3,10 +3,10 @@ package io.github.aedev.flow.ui.components.shared
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +63,7 @@ fun Modifier.focusLift(
     val scale =
         animateFloatAsState(
             targetValue = if (isFocused) liftedScale else 1f,
-            animationSpec = spring(),
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
             label = "focusLift",
         )
     return zIndex(if (isFocused) 1f else 0f)

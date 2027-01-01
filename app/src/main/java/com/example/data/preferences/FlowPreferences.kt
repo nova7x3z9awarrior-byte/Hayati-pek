@@ -2,21 +2,16 @@ package com.example.data.preferences
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import io.github.aedev.flow.data.local.dataStore
 import io.github.aedev.flow.ui.theme.ThemeMode
 import io.github.aedev.flow.ui.theme.ThemeVariant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
-
-private val Context.flowPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "flow_preferences"
-)
 
 @Immutable
 data class FlowThemePreferences(
@@ -32,10 +27,10 @@ class FlowPreferences(private val context: Context) {
     }
 
     val themeFlow: Flow<FlowThemePreferences> =
-        context.flowPreferencesDataStore.data
+        context.dataStore.data
             .catch { exception ->
                 if (exception is IOException) {
-                    emit(androidx.datastore.preferences.core.emptyPreferences())
+                    emit(emptyPreferences())
                 } else {
                     throw exception
                 }
@@ -50,13 +45,13 @@ class FlowPreferences(private val context: Context) {
             }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.flowPreferencesDataStore.edit { prefs ->
+        context.dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
     suspend fun setThemeVariant(variant: ThemeVariant) {
-        context.flowPreferencesDataStore.edit { prefs ->
+        context.dataStore.edit { prefs ->
             prefs[Keys.THEME_VARIANT] = variant.name
         }
     }

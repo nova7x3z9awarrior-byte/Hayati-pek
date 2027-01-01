@@ -103,7 +103,7 @@ fun FlowPartOneShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val tabs = remember { visibleFlowTabs(DEFAULT_NAV_TAB_ORDER, NavigationVisibility()) }
-    var showThemePicker by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
     val unreadNotifications = remember { MutableStateFlow(0) }
     val accountSettings = remember {
@@ -133,10 +133,10 @@ fun FlowPartOneShell(
             unreadNotifications = unreadNotifications,
             account = accountSettings,
             onOpenNotifications = { },
-            onOpenSettings = { showThemePicker = true },
+            onOpenSettings = { showSettings = true },
             profileAction = { _ ->
                 IconButton(
-                    onClick = { showThemePicker = true },
+                    onClick = { showSettings = true },
                     modifier = Modifier.testTag("top_bar_profile_button"),
                 ) {
                     Icon(
@@ -298,7 +298,7 @@ fun FlowPartOneShell(
                                         tab = tab,
                                         themeMode = themeMode,
                                         themeVariant = themeVariant,
-                                        onOpenThemePicker = { showThemePicker = true },
+                                        onOpenThemePicker = { showSettings = true },
                                     )
                                 }
                             }
@@ -335,14 +335,15 @@ fun FlowPartOneShell(
         }
     }
 
-    if (showThemePicker) {
-        FlowThemePickerSheet(
-            selectedMode = themeMode,
-            selectedVariant = themeVariant,
-            onSelectMode = onSelectThemeMode,
-            onSelectVariant = onSelectThemeVariant,
-            onDismiss = { showThemePicker = false },
-        )
+    if (showSettings) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            PartFiveSettingsHost(
+                onClose = { showSettings = false },
+            )
+        }
     }
 }
 

@@ -8,8 +8,10 @@ import io.github.aedev.flow.data.engagement.HiddenContentStore
 import io.github.aedev.flow.data.feed.FeedPrefetchQueue
 import io.github.aedev.flow.data.innertube.RssSubscriptionService
 import io.github.aedev.flow.data.local.AppDatabase
+import io.github.aedev.flow.data.local.AppFontPreferences
 import io.github.aedev.flow.data.local.HomeFeedCacheRepository
 import io.github.aedev.flow.data.local.LikedVideosRepository
+import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.PlaylistCoverStore
 import io.github.aedev.flow.data.local.PlaylistRepository
@@ -17,7 +19,12 @@ import io.github.aedev.flow.data.local.SearchHistoryRepository
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.profile.ActiveProfile
+import io.github.aedev.flow.data.profile.PendingWatchLater
 import io.github.aedev.flow.data.profile.ProfileRegistry
+import io.github.aedev.flow.data.profile.ProfileRepository
+import io.github.aedev.flow.data.profile.ProfileSwitchSteps
+import io.github.aedev.flow.data.profile.ProfileSwitcher
+import io.github.aedev.flow.data.profile.SwitchRefusal
 import io.github.aedev.flow.data.recommendation.BlockedChannelNameStore
 import io.github.aedev.flow.data.recommendation.BlockedChannelNames
 import io.github.aedev.flow.data.recommendation.ChannelMemoryRepository
@@ -110,6 +117,13 @@ interface AppContainer {
     val membersOnlyFilter: MembersOnlyFilter
     val homeFeedSources: HomeFeedSources
     val homeLaneYieldRecorder: HomeLaneYieldRecorder
+
+    // Part 5 (First Half): Settings, appearance, fonts & profiles
+    val localDataManager: LocalDataManager
+    val appFontPreferences: AppFontPreferences
+    val profileRepository: ProfileRepository
+    val profileSwitcher: ProfileSwitcher
+    val pendingWatchLater: PendingWatchLater
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -347,6 +361,50 @@ class DefaultAppContainer(context: Context) : AppContainer {
         HomeLaneYieldRecorder(
             store = NeuroNeighbourStore(appContext),
             playerPreferences = playerPreferences,
+        )
+    }
+
+    override val localDataManager: LocalDataManager by lazy {
+        LocalDataManager(appContext)
+    }
+
+    override val appFontPreferences: AppFontPreferences by lazy {
+        AppFontPreferences(appContext)
+    }
+
+    override val profileRepository: ProfileRepository by lazy {
+        ProfileRepository(appContext)
+    }
+
+    override val profileSwitcher: ProfileSwitcher by lazy {
+        ProfileSwitcher(
+            steps = object : ProfileSwitchSteps {
+                override suspend fun refusal(target: String): SwitchRefusal? =
+                    when {
+                        target == ActiveProfile.get(appContext).id -> SwitchRefusal.ALREADY_ACTIVE
+                        else -> SwitchRefusal.BACKUP_RUNNING
+                    }
+
+                override fun closeGate(target: String) = Unit
+                override fun reopenGate() = Unit
+                override fun holdLink(link: String) = Unit
+                override fun finishOpenSessions() = Unit
+                override suspend fun saveQueue() = Unit
+                override suspend fun stopPlayback() = Unit
+                override suspend fun awaitWrites() = Unit
+                override suspend fun writeSlice() = Unit
+                override suspend fun cancelProfileWork() = Unit
+                override suspend fun clearCaches() = Unit
+                override suspend fun persistActive(target: String) = Unit
+                override suspend fun restart() = Unit
+            },
+        )
+    }
+
+    override val pendingWatchLater: PendingWatchLater by lazy {
+        PendingWatchLater(
+            context = appContext,
+            playlists = { playlistRepository },
         )
     }
 
