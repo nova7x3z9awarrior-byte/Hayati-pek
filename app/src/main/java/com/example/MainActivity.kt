@@ -21,6 +21,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.aedev.flow.applock.hideFromRecentsWhenAsked
+import io.github.aedev.flow.sync2.service.LinkedSyncWorker
 import io.github.aedev.flow.ui.FlowPartOneShell
 import io.github.aedev.flow.ui.components.applock.AppLockScreen
 import io.github.aedev.flow.ui.screens.settings.wellbeing.TimesUpLaunchEffect
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.Default) {
             launch { FlowWidgets.observeThemeChanges(applicationContext) }
             launch { container.widgetContentSync().startIfPlaced() }
+            launch { LinkedSyncWorker.syncOnOpen(applicationContext) }
             container.nowPlayingWidgetPublisher.repairStalePlayback()
         }
 

@@ -56,6 +56,9 @@ ktor = "3.5.2"
 gson = "2.14.0"
 paging = "3.5.1"
 glance = "1.2.0"
+bouncycastle = "1.86"
+kotlinBip39 = "1.0.9"
+zxingCore = "3.5.4"
 
 
 [libraries]
@@ -148,6 +151,12 @@ androidx-paging-runtime-ktx = { group = "androidx.paging", name = "paging-runtim
 androidx-paging-compose = { group = "androidx.paging", name = "paging-compose", version.ref = "paging" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
+ktor-server-core = { group = "io.ktor", name = "ktor-server-core", version.ref = "ktor" }
+ktor-server-cio = { group = "io.ktor", name = "ktor-server-cio", version.ref = "ktor" }
+ktor-server-websockets = { group = "io.ktor", name = "ktor-server-websockets", version.ref = "ktor" }
+bouncycastle-bcprov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
+kotlin-bip39 = { group = "cash.z.ecc.android", name = "kotlin-bip39", version.ref = "kotlinBip39" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 
 
 [plugins]

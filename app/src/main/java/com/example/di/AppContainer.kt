@@ -70,9 +70,54 @@ import io.github.aedev.flow.notification.DailyLimitGuard
 import io.github.aedev.flow.notification.SubscriptionInbox
 import io.github.aedev.flow.ui.screens.home.HomeFeedSources
 import io.github.aedev.flow.ui.screens.home.HomeLaneYieldRecorder
+import io.github.aedev.flow.data.audio.eq.EqStateStore
+import io.github.aedev.flow.data.audio.eq.EqualizerRepository
+import io.github.aedev.flow.data.contentfilter.aislist.AiHideTally
+import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
+import io.github.aedev.flow.data.music.artwork.ArtworkChoiceStore
+import io.github.aedev.flow.data.playlist.PlaylistTrackDetails
+import io.github.aedev.flow.data.profile.ProfileSlices
+import io.github.aedev.flow.data.recommendation.music.FavouriteArtistsStore
+import io.github.aedev.flow.data.recommendation.music.MusicBrainBackfill
+import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
+import io.github.aedev.flow.sync.SyncManager
+import io.github.aedev.flow.sync.apply.BrainSyncAccess
+import io.github.aedev.flow.sync.apply.SyncApplier
+import io.github.aedev.flow.sync.apply.SyncChangeLedgerStore
+import io.github.aedev.flow.sync.apply.SyncChangeTracker
+import io.github.aedev.flow.sync.apply.SyncDataAccess
+import io.github.aedev.flow.sync.identity.DeviceIdentity
+import io.github.aedev.flow.sync.merge.BrainCrdtStore
+import io.github.aedev.flow.sync.merge.MusicBrainCrdtStore
+import io.github.aedev.flow.sync2.changes.LocalChanges
+import io.github.aedev.flow.sync2.changes.TableChanges
 import io.github.aedev.flow.sync2.data.KeptBatches
 import io.github.aedev.flow.sync2.data.LinkedDatabase
 import io.github.aedev.flow.sync2.data.LinkedDatabaseProvider
+import io.github.aedev.flow.sync2.device.DeviceKeys
+import io.github.aedev.flow.sync2.device.StoreCredentials
+import io.github.aedev.flow.sync2.lan.LanMet
+import io.github.aedev.flow.sync2.lan.LanSync
+import io.github.aedev.flow.sync2.live.Handoff
+import io.github.aedev.flow.sync2.live.LiveChannel
+import io.github.aedev.flow.sync2.live.LiveConsent
+import io.github.aedev.flow.sync2.live.LiveDevices
+import io.github.aedev.flow.sync2.live.LocalPlayback
+import io.github.aedev.flow.sync2.live.NowPlaying
+import io.github.aedev.flow.sync2.live.RemoteChoice
+import io.github.aedev.flow.sync2.live.RemoteDriver
+import io.github.aedev.flow.sync2.live.TrackDetails
+import io.github.aedev.flow.sync2.service.AutoSync
+import io.github.aedev.flow.sync2.service.LeftOut
+import io.github.aedev.flow.sync2.service.LinkedActions
+import io.github.aedev.flow.sync2.service.LinkedForeground
+import io.github.aedev.flow.sync2.service.LinkedLive
+import io.github.aedev.flow.sync2.service.LinkedProfiles
+import io.github.aedev.flow.sync2.service.LinkedPush
+import io.github.aedev.flow.sync2.service.LinkedReset
+import io.github.aedev.flow.sync2.service.LinkedSync
+import io.github.aedev.flow.sync2.service.SyncIndicator
+import io.github.aedev.flow.sync2.store.LocalStore
 import io.github.aedev.flow.ui.utils.AppMotionScale
 import io.github.aedev.flow.widget.core.WidgetEntryPoint
 import io.github.aedev.flow.widget.core.refresh.WidgetContentSync
@@ -188,6 +233,32 @@ interface AppContainer : WidgetEntryPoint {
     val linkedStoreDir: File
     val linkedDatabase: LinkedDatabase
     val keptBatches: KeptBatches
+
+    // Device Sync (Part 2): Engine, Pairing, LAN, Live, Services & UI
+    val localStore: LocalStore
+    val deviceIdentity: DeviceIdentity
+    val deviceKeys: DeviceKeys
+    val storeCredentials: StoreCredentials
+    val syncChangeLedgerStore: SyncChangeLedgerStore
+    val syncManager: SyncManager
+    val linkedSync: LinkedSync
+    val lanSync: LanSync
+    val linkedReset: LinkedReset
+    val linkedActions: LinkedActions
+    val linkedProfiles: LinkedProfiles
+    val linkedLive: LinkedLive
+    val linkedForeground: LinkedForeground
+    val linkedPush: LinkedPush
+    val autoSync: AutoSync
+    val leftOut: LeftOut
+    val syncIndicator: SyncIndicator
+    val liveChannel: LiveChannel
+    val liveConsent: LiveConsent
+    val liveDevices: LiveDevices
+    val nowPlaying: NowPlaying
+    val handoff: Handoff
+    val remoteDriver: RemoteDriver
+    val aiListRepository: AiListRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -670,6 +741,289 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val keptBatches: KeptBatches by lazy {
         LinkedDatabaseProvider.provideKeptBatches(appContext, linkedDatabase)
+    }
+
+    // ===== Device Sync (Part 2): Engine, Pairing, LAN, Live & Services =====
+
+    override val localStore: LocalStore by lazy {
+        LocalStore(linkedStoreDir, linkedDatabase.held())
+    }
+
+    override val deviceIdentity: DeviceIdentity by lazy {
+        DeviceIdentity(appContext)
+    }
+
+    override val deviceKeys: DeviceKeys by lazy {
+        DeviceKeys(appContext)
+    }
+
+    override val storeCredentials: StoreCredentials by lazy {
+        StoreCredentials(appContext)
+    }
+
+    override val syncChangeLedgerStore: SyncChangeLedgerStore by lazy {
+        SyncChangeLedgerStore(appContext)
+    }
+
+    private val eqStateStore: EqStateStore by lazy {
+        EqStateStore(appContext)
+    }
+
+    private val equalizerRepository: EqualizerRepository by lazy {
+        EqualizerRepository(eqStateStore)
+    }
+
+    private val playlistTrackDetails: PlaylistTrackDetails by lazy {
+        PlaylistTrackDetails(youTubeRepository, playlistRepository)
+    }
+
+    private val musicBrainBackfill: MusicBrainBackfill by lazy {
+        MusicBrainBackfill(profileDatabase.watchHistoryDao(), io.github.aedev.flow.data.music.PlaylistRepository(appContext))
+    }
+
+    private val aiHideTally: AiHideTally by lazy {
+        AiHideTally(
+            file = { File(appContext.filesDir, "ai_hide_tally.json") },
+            scope = applicationScope,
+            io = Dispatchers.IO,
+            clock = System::currentTimeMillis,
+        )
+    }
+
+    override val aiListRepository: AiListRepository by lazy {
+        AiListRepository(
+            context = appContext,
+            preferences = playerPreferences,
+            subscriptions = subscriptionRepository,
+            client = metadataOkHttpClient,
+            hideTally = aiHideTally,
+            scope = applicationScope,
+        )
+    }
+
+    private val musicBrainEngine: MusicBrainEngine by lazy {
+        MusicBrainEngine(appContext, musicBrainBackfill, aiListRepository)
+    }
+
+    private val brainCrdtStore: BrainCrdtStore by lazy {
+        BrainCrdtStore(appContext)
+    }
+
+    private val musicBrainCrdtStore: MusicBrainCrdtStore by lazy {
+        MusicBrainCrdtStore(appContext)
+    }
+
+    private val brainSyncAccess: BrainSyncAccess by lazy {
+        BrainSyncAccess(appContext, brainCrdtStore, musicBrainCrdtStore, musicBrainEngine)
+    }
+
+    private val syncDataAccess: SyncDataAccess by lazy {
+        SyncDataAccess(
+            context = appContext,
+            watchHistoryDao = profileDatabase.watchHistoryDao(),
+            playlistDao = profileDatabase.playlistDao(),
+            videoDao = profileDatabase.videoDao(),
+            subscriptionGroupDao = profileDatabase.subscriptionGroupDao(),
+            noteDao = profileDatabase.noteDao(),
+            subscriptions = subscriptionRepository,
+            equalizer = equalizerRepository,
+            playlistCovers = playlistCoverStore,
+        )
+    }
+
+    private val syncChangeTracker: SyncChangeTracker by lazy {
+        SyncChangeTracker(syncDataAccess, syncChangeLedgerStore, deviceIdentity)
+    }
+
+    private val profileSlices: ProfileSlices by lazy {
+        ProfileSlices(
+            context = appContext,
+            repository = backupRepository,
+            musicBrain = musicBrainEngine,
+            videoStats = videoStatsRecorder,
+            linkedWatchTime = linkedWatchTime,
+            favouriteArtists = FavouriteArtistsStore(appContext),
+            artworkChoices = ArtworkChoiceStore(appContext),
+            linkedReset = linkedReset,
+        )
+    }
+
+    private val syncApplier: SyncApplier by lazy {
+        SyncApplier(
+            context = appContext,
+            db = profileDatabase,
+            dataAccess = syncDataAccess,
+            tracker = syncChangeTracker,
+            brains = brainSyncAccess,
+            syncLogDao = profileDatabase.syncLogDao(),
+            syncPeerDao = profileDatabase.syncPeerDao(),
+            deviceIdentity = deviceIdentity,
+            slices = profileSlices,
+            watchTime = linkedWatchTime,
+        )
+    }
+
+    override val syncManager: SyncManager by lazy {
+        SyncManager(appContext, okHttpClient, deviceIdentity, syncApplier, profileRepository)
+    }
+
+    private val tableChanges: TableChanges by lazy {
+        TableChanges(profileDatabase)
+    }
+
+    private val localChanges: LocalChanges by lazy {
+        LocalChanges(tableChanges, likedVideosRepository, subscriptionRepository)
+    }
+
+    private val lanMet: LanMet by lazy {
+        LanMet(appContext)
+    }
+
+    override val autoSync: AutoSync by lazy {
+        AutoSync(appContext)
+    }
+
+    override val leftOut: LeftOut by lazy {
+        LeftOut(appContext)
+    }
+
+    override val syncIndicator: SyncIndicator by lazy {
+        SyncIndicator(appContext)
+    }
+
+    override val linkedProfiles: LinkedProfiles by lazy {
+        LinkedProfiles(appContext, linkedDatabase, profileRepository, deviceIdentity, keptBatches)
+    }
+
+    override val linkedReset: LinkedReset by lazy {
+        LinkedReset(
+            context = appContext,
+            db = linkedDatabase,
+            local = localStore,
+            ledger = syncChangeLedgerStore,
+            keys = deviceKeys,
+            credentials = storeCredentials,
+            sync = { linkedSync },
+            lan = { lanSync },
+        )
+    }
+
+    override val linkedSync: LinkedSync by lazy {
+        LinkedSync(
+            context = appContext,
+            db = linkedDatabase,
+            keys = deviceKeys,
+            applier = syncApplier,
+            identity = deviceIdentity,
+            local = localStore,
+            indicator = syncIndicator,
+            reset = linkedReset,
+            credentials = storeCredentials,
+            tables = tableChanges,
+            profiles = linkedProfiles,
+            kept = keptBatches,
+            leaving = leftOut,
+            lanMet = lanMet,
+        )
+    }
+
+    override val liveChannel: LiveChannel by lazy {
+        LiveChannel(appContext, linkedDatabase, deviceKeys, localStore)
+    }
+
+    override val liveConsent: LiveConsent by lazy {
+        LiveConsent(linkedDatabase)
+    }
+
+    override val liveDevices: LiveDevices by lazy {
+        LiveDevices()
+    }
+
+    private val remoteChoice: RemoteChoice by lazy {
+        RemoteChoice()
+    }
+
+    private val trackDetails: TrackDetails by lazy {
+        TrackDetails(youTubeRepository, playlistTrackDetails)
+    }
+
+    private val localPlayback: LocalPlayback by lazy {
+        LocalPlayback(appContext, remoteChoice, trackDetails, applicationScope)
+    }
+
+    override val nowPlaying: NowPlaying by lazy {
+        NowPlaying(appContext, liveChannel, linkedDatabase)
+    }
+
+    override val handoff: Handoff by lazy {
+        Handoff(liveChannel, liveDevices, liveConsent, localPlayback, nowPlaying)
+    }
+
+    override val remoteDriver: RemoteDriver by lazy {
+        RemoteDriver(remoteChoice, handoff, liveDevices, trackDetails, applicationScope)
+    }
+
+    override val lanSync: LanSync by lazy {
+        LanSync(
+            context = appContext,
+            db = linkedDatabase,
+            keys = deviceKeys,
+            local = localStore,
+            sync = linkedSync,
+            live = liveChannel,
+            devices = liveDevices,
+            autoSync = autoSync,
+            met = lanMet,
+            scope = applicationScope,
+        )
+    }
+
+    override val linkedLive: LinkedLive by lazy {
+        LinkedLive(
+            db = linkedDatabase,
+            keys = deviceKeys,
+            sync = linkedSync,
+            live = liveChannel,
+            devices = liveDevices,
+            autoSync = autoSync,
+            scope = applicationScope,
+        )
+    }
+
+    override val linkedPush: LinkedPush by lazy {
+        LinkedPush(linkedSync, localChanges, tableChanges, liveDevices, deviceKeys, leftOut)
+    }
+
+    override val linkedForeground: LinkedForeground by lazy {
+        LinkedForeground(
+            context = appContext,
+            db = linkedDatabase,
+            live = linkedLive,
+            lan = lanSync,
+            now = nowPlaying,
+            handoff = handoff,
+            remote = remoteDriver,
+            push = linkedPush,
+            autoSync = autoSync,
+            scope = applicationScope,
+        )
+    }
+
+    override val linkedActions: LinkedActions by lazy {
+        LinkedActions(
+            context = appContext,
+            db = linkedDatabase,
+            keys = deviceKeys,
+            sync = linkedSync,
+            identity = deviceIdentity,
+            local = localStore,
+            lan = lanSync,
+            lanMet = lanMet,
+            reset = linkedReset,
+            credentials = storeCredentials,
+            profiles = linkedProfiles,
+            scope = applicationScope,
+        )
     }
 
     private companion object {

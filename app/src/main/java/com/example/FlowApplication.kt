@@ -35,6 +35,7 @@ class FlowApplication : Application(), SingletonImageLoader.Factory {
         val container = appContainer
         container.breakReminderTimer.install()
         container.dailyLimitGuard.install()
+        container.linkedForeground.install()
         container.applicationScope.launch(Dispatchers.IO) {
             launch { AutoBackupWorker.keepScheduled(this@FlowApplication) }
             launch {

@@ -69,10 +69,20 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isReturnDefaultValues = true
+      isIncludeAndroidResources = true
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+  packaging {
+    resources {
+      excludes += "org/bouncycastle/**/*.properties"
+    }
   }
 }
 
@@ -97,10 +107,10 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -164,6 +174,14 @@ dependencies {
   implementation(libs.ktor.client.content.negotiation)
   implementation(libs.ktor.serialization.kotlinx.json)
   implementation(libs.ktor.client.encoding)
+  implementation(libs.ktor.server.core) {
+    exclude(group = "org.fusesource.jansi", module = "jansi")
+  }
+  implementation(libs.ktor.server.cio)
+  implementation(libs.ktor.server.websockets)
+  implementation(libs.zxing.core)
+  implementation(libs.bouncycastle.bcprov)
+  implementation(libs.kotlin.bip39)
   implementation(libs.gson)
   implementation(libs.androidx.paging.runtime.ktx)
   implementation(libs.androidx.paging.compose)

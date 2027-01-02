@@ -71,6 +71,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.R
 import io.github.aedev.flow.data.local.DEFAULT_NAV_TAB_ORDER
 import io.github.aedev.flow.ui.components.layout.LocalFlowSnackbarHostState
+import io.github.aedev.flow.ui.screens.sync.linked.LinkedSyncAlerts
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.layout.navigation.NavigationVisibility
 import io.github.aedev.flow.ui.components.layout.navigation.icon
@@ -129,6 +130,7 @@ fun FlowPartOneShell(
     val snackbarHostState = remember { SnackbarHostState() }
 
     CompositionLocalProvider(LocalFlowSnackbarHostState provides snackbarHostState) {
+        LinkedSyncAlerts(snackbarHostState)
         ProvideFlowGlobalActions(
             unreadNotifications = unreadNotifications,
             account = accountSettings,

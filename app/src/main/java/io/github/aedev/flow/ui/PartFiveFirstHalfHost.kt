@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +54,7 @@ import io.github.aedev.flow.ui.screens.settings.security.SecurityScreen
 import io.github.aedev.flow.ui.screens.settings.security.SecurityViewModel
 import io.github.aedev.flow.ui.screens.settings.wellbeing.WellbeingScreen
 import io.github.aedev.flow.ui.screens.settings.widgets.WidgetsSettingsScreen
+import io.github.aedev.flow.ui.screens.sync.SyncScreen
 
 /**
  * In-shell host for Part 5 (First Half): upstream Flow Settings hub routing to
@@ -144,6 +146,7 @@ fun PartFiveSettingsHost(
             SettingsDestination.NOTIFICATIONS,
             SettingsDestination.WELLBEING,
             SettingsDestination.SECURITY,
+            SettingsDestination.SYNC,
             SettingsDestination.ABOUT,
             -> stack.add(target)
 
@@ -253,6 +256,10 @@ fun PartFiveSettingsHost(
             )
         }
 
+        SettingsDestination.SYNC -> {
+            SyncScreen(onBack = goBack)
+        }
+
         SettingsDestination.ABOUT -> {
             AboutScreen(
                 onBack = goBack,
@@ -314,6 +321,11 @@ fun PartFiveSettingsHost(
                         entry = DestinationIndex.entry(SettingsDestination.SECURITY),
                         icon = Icons.Outlined.Lock,
                         onClick = { navigate(SettingsTarget(SettingsDestination.SECURITY)) },
+                    )
+                    nav(
+                        entry = DestinationIndex.entry(SettingsDestination.SYNC),
+                        icon = Icons.Outlined.Sync,
+                        onClick = { navigate(SettingsTarget(SettingsDestination.SYNC)) },
                     )
                 }
                 group(key = "settings.about", header = R.string.section_app) {
