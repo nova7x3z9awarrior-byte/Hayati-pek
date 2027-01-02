@@ -70,6 +70,9 @@ import io.github.aedev.flow.notification.DailyLimitGuard
 import io.github.aedev.flow.notification.SubscriptionInbox
 import io.github.aedev.flow.ui.screens.home.HomeFeedSources
 import io.github.aedev.flow.ui.screens.home.HomeLaneYieldRecorder
+import io.github.aedev.flow.sync2.data.KeptBatches
+import io.github.aedev.flow.sync2.data.LinkedDatabase
+import io.github.aedev.flow.sync2.data.LinkedDatabaseProvider
 import io.github.aedev.flow.ui.utils.AppMotionScale
 import io.github.aedev.flow.widget.core.WidgetEntryPoint
 import io.github.aedev.flow.widget.core.refresh.WidgetContentSync
@@ -180,6 +183,11 @@ interface AppContainer : WidgetEntryPoint {
     val appMotionScale: AppMotionScale
     val checkAppUpdateRelease: suspend () -> AppRelease?
     val onChannelAutoDownloads: suspend (List<Video>) -> Unit
+
+    // Device Sync (Part 1): Database & data layer (one copy per device)
+    val linkedStoreDir: File
+    val linkedDatabase: LinkedDatabase
+    val keptBatches: KeptBatches
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -649,6 +657,20 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val checkAppUpdateRelease: suspend () -> AppRelease? = { null }
 
     override val onChannelAutoDownloads: suspend (List<Video>) -> Unit = { }
+
+    // ===== Device Sync (Part 1): Database & data layer =====
+
+    override val linkedStoreDir: File by lazy {
+        LinkedDatabaseProvider.store(appContext)
+    }
+
+    override val linkedDatabase: LinkedDatabase by lazy {
+        LinkedDatabaseProvider.provideLinkedDatabase(appContext)
+    }
+
+    override val keptBatches: KeptBatches by lazy {
+        LinkedDatabaseProvider.provideKeptBatches(appContext, linkedDatabase)
+    }
 
     private companion object {
         const val HOME_PREFETCH_AHEAD_ITEMS = 12
