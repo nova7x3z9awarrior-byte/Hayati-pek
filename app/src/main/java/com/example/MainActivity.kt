@@ -21,9 +21,12 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.aedev.flow.applock.hideFromRecentsWhenAsked
+import io.github.aedev.flow.data.profile.SwitchIntentQueue
+import io.github.aedev.flow.platform.shortcuts.followProfileShortcuts
 import io.github.aedev.flow.sync2.service.LinkedSyncWorker
 import io.github.aedev.flow.ui.FlowPartOneShell
 import io.github.aedev.flow.ui.components.applock.AppLockScreen
+import io.github.aedev.flow.ui.components.profiles.ProfileSwitchingOverlay
 import io.github.aedev.flow.ui.screens.settings.wellbeing.TimesUpLaunchEffect
 import io.github.aedev.flow.ui.screens.settings.wellbeing.TimesUpScreen
 import io.github.aedev.flow.ui.theme.FlowFontFamily
@@ -43,11 +46,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val container = (application as FlowApplication).appContainer
+        if (SwitchIntentQueue.holdIfSwitching(this, intent, playlist = null)) {
+            finish()
+            return
+        }
         val localData = container.localDataManager
         val fontPrefs = container.appFontPreferences
         container.appLock.install()
         container.appMotionScale.install(this)
         hideFromRecentsWhenAsked(container.appLock)
+        followProfileShortcuts(
+            shortcuts = lazy { container.profileShortcuts },
+            appLock = container.appLock,
+            switchTo = { profileId ->
+                lifecycleScope.launch { container.profileSwitcher.switchTo(profileId) }
+            },
+        )
 
         lifecycleScope.launch(Dispatchers.Default) {
             launch { FlowWidgets.observeThemeChanges(applicationContext) }
@@ -126,6 +140,10 @@ class MainActivity : ComponentActivity() {
                     if (isLocked == true) {
                         AppLockScreen(appLock = container.appLock)
                     }
+                    ProfileSwitchingOverlay(
+                        currentTone = themeVariant.name,
+                        onSplashTone = { },
+                    )
                 }
             }
         }

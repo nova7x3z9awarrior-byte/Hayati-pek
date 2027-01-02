@@ -14,6 +14,7 @@ import com.example.di.DefaultAppContainer
 import io.github.aedev.flow.notification.AutoBackupWorker
 import io.github.aedev.flow.notification.BackgroundCheckScheduler
 import io.github.aedev.flow.notification.NotificationHelper
+import io.github.aedev.flow.player.DeepFlowManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
@@ -36,7 +37,10 @@ class FlowApplication : Application(), SingletonImageLoader.Factory {
         container.breakReminderTimer.install()
         container.dailyLimitGuard.install()
         container.linkedForeground.install()
+        DeepFlowManager.initialize(this)
         container.applicationScope.launch(Dispatchers.IO) {
+            launch { container.postSwitchWork.runIfSwitched() }
+            launch { container.profileWorkReconciler.reconcile() }
             launch { AutoBackupWorker.keepScheduled(this@FlowApplication) }
             launch {
                 BackgroundCheckScheduler.follow(

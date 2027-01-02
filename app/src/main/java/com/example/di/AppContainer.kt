@@ -26,13 +26,24 @@ import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.paging.ChannelSearch
+import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.profile.ActiveProfile
+import io.github.aedev.flow.data.profile.AppProfileSwitchSteps
 import io.github.aedev.flow.data.profile.PendingWatchLater
+import io.github.aedev.flow.data.profile.PostSwitchWork
 import io.github.aedev.flow.data.profile.ProfileRegistry
 import io.github.aedev.flow.data.profile.ProfileRepository
 import io.github.aedev.flow.data.profile.ProfileSwitchSteps
 import io.github.aedev.flow.data.profile.ProfileSwitcher
+import io.github.aedev.flow.data.profile.ProfileWorkReconciler
+import io.github.aedev.flow.data.profile.ShutdownSteps
 import io.github.aedev.flow.data.profile.SwitchRefusal
+import io.github.aedev.flow.data.recommendation.music.graph.MusicGraphStore
+import io.github.aedev.flow.data.stats.RecapReadiness
+import io.github.aedev.flow.platform.shortcuts.ProfileShortcuts
+import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.player.EnhancedPlayerManager
+import io.github.aedev.flow.player.GlobalPlayerState
 import io.github.aedev.flow.data.recommendation.BlockedChannelNameStore
 import io.github.aedev.flow.data.recommendation.BlockedChannelNames
 import io.github.aedev.flow.data.recommendation.ChannelMemoryRepository
@@ -259,6 +270,15 @@ interface AppContainer : WidgetEntryPoint {
     val handoff: Handoff
     val remoteDriver: RemoteDriver
     val aiListRepository: AiListRepository
+    val musicBrainEngine: MusicBrainEngine
+    val musicGraphStore: MusicGraphStore
+    val profileSlices: ProfileSlices
+    val profileShortcuts: ProfileShortcuts
+    val profileWorkReconciler: ProfileWorkReconciler
+    val postSwitchWork: PostSwitchWork
+    val playlistTransfer: PlaylistTransfer
+    val playlistTrackDetails: PlaylistTrackDetails
+    val recapReadiness: RecapReadiness
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -508,31 +528,53 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val profileRepository: ProfileRepository by lazy {
-        ProfileRepository(appContext)
+        ProfileRepository(
+            context = appContext,
+            writeSeed = { id, parts -> profileSlices.writeSeed(id, parts) },
+        )
+    }
+
+    override val profileShortcuts: ProfileShortcuts by lazy {
+        ProfileShortcuts(appContext, profileRepository)
+    }
+
+    override val profileWorkReconciler: ProfileWorkReconciler by lazy {
+        ProfileWorkReconciler(
+            context = appContext,
+            preferences = playerPreferences,
+            settings = localDataManager,
+        )
+    }
+
+    override val postSwitchWork: PostSwitchWork by lazy {
+        PostSwitchWork(appContext, widgetContentSyncInstance)
+    }
+
+    override val playlistTransfer: PlaylistTransfer by lazy {
+        PlaylistTransfer(
+            context = appContext,
+            playlists = playlistRepository,
+            likes = likedVideosRepository,
+        )
     }
 
     override val profileSwitcher: ProfileSwitcher by lazy {
+        val shutdown = object : ShutdownSteps {
+            override fun finishOpenSessions() = Unit
+            override suspend fun saveQueue() = Unit
+            override suspend fun stopPlayback() {
+                EnhancedMusicPlayerManager.pause()
+                EnhancedPlayerManager.getInstance().stop()
+                GlobalPlayerState.hideMiniPlayer()
+            }
+            override suspend fun awaitWrites() = Unit
+        }
         ProfileSwitcher(
-            steps = object : ProfileSwitchSteps {
-                override suspend fun refusal(target: String): SwitchRefusal? =
-                    when {
-                        target == ActiveProfile.get(appContext).id -> SwitchRefusal.ALREADY_ACTIVE
-                        else -> SwitchRefusal.BACKUP_RUNNING
-                    }
-
-                override fun closeGate(target: String) = Unit
-                override fun reopenGate() = Unit
-                override fun holdLink(link: String) = Unit
-                override fun finishOpenSessions() = Unit
-                override suspend fun saveQueue() = Unit
-                override suspend fun stopPlayback() = Unit
-                override suspend fun awaitWrites() = Unit
-                override suspend fun writeSlice() = Unit
-                override suspend fun cancelProfileWork() = Unit
-                override suspend fun clearCaches() = Unit
-                override suspend fun persistActive(target: String) = Unit
-                override suspend fun restart() = Unit
-            },
+            steps = AppProfileSwitchSteps(
+                context = appContext,
+                shutdown = shutdown,
+                slices = { profileSlices },
+            ),
         )
     }
 
@@ -646,7 +688,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val musicStatsProvider: suspend () -> MusicStatsStorage.SerializableStats by lazy {
-        { MusicStatsStorage.SerializableStats() }
+        { musicBrainEngine.listeningStats() }
     }
 
     override val linkedWatchTime: LinkedWatchTime by lazy {
@@ -663,7 +705,12 @@ class DefaultAppContainer(context: Context) : AppContainer {
             subscriptions = subscriptionRepository,
             repository = youTubeRepository,
             networkDispatcher = networkIoDispatcher,
+            artistArtworkProvider = { musicBrainEngine.artistArtwork() },
         )
+    }
+
+    override val recapReadiness: RecapReadiness by lazy {
+        RecapReadiness(appContext, videoStatsRecorder, musicBrainEngine)
     }
 
     private val recentlyPlayedSourceInstance: RecentlyPlayedSource by lazy {
@@ -773,7 +820,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
         EqualizerRepository(eqStateStore)
     }
 
-    private val playlistTrackDetails: PlaylistTrackDetails by lazy {
+    override val playlistTrackDetails: PlaylistTrackDetails by lazy {
         PlaylistTrackDetails(youTubeRepository, playlistRepository)
     }
 
@@ -801,7 +848,11 @@ class DefaultAppContainer(context: Context) : AppContainer {
         )
     }
 
-    private val musicBrainEngine: MusicBrainEngine by lazy {
+    override val musicGraphStore: MusicGraphStore by lazy {
+        MusicGraphStore(profileDatabase.musicGraphDao())
+    }
+
+    override val musicBrainEngine: MusicBrainEngine by lazy {
         MusicBrainEngine(appContext, musicBrainBackfill, aiListRepository)
     }
 
@@ -835,7 +886,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
         SyncChangeTracker(syncDataAccess, syncChangeLedgerStore, deviceIdentity)
     }
 
-    private val profileSlices: ProfileSlices by lazy {
+    override val profileSlices: ProfileSlices by lazy {
         ProfileSlices(
             context = appContext,
             repository = backupRepository,

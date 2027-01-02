@@ -3,8 +3,6 @@ package io.github.aedev.flow.ui.screens.recap
 import io.github.aedev.flow.data.stats.LedgerTime
 import io.github.aedev.flow.data.stats.RecapPeriod
 
-enum class RecapSource { ALL, VIDEO, MUSIC }
-
 /** Routes for the recap surfaces, with the period carried as "2026-09", "2026" or "all". */
 object RecapRoutes {
     const val STATS = "recap?period={period}"

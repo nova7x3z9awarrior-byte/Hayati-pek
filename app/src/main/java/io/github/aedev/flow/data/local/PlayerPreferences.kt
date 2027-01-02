@@ -93,6 +93,8 @@ class PlayerPreferences(
         val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
         val AUTO_BACKUP_TYPE = stringPreferencesKey("auto_backup_type")
         val DEEP_FLOW_SCROBBLE = booleanPreferencesKey("deep_flow_scrobble")
+        val DEEP_FLOW_ON_SEARCH = booleanPreferencesKey("deep_flow_on_search")
+        val RECAP_SOURCE = stringPreferencesKey("recap_source")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val NOTIF_SHORTS_ENABLED = booleanPreferencesKey("notif_shorts_enabled")
         val NOTIF_SCHEDULED_ENABLED = booleanPreferencesKey("notif_scheduled_enabled")
@@ -146,6 +148,72 @@ class PlayerPreferences(
         val AI_LIST_SOURCE_KEY = device(stringPreferencesKey("ai_list_source_key"))
 
         val allNames: Set<String> get() = names
+    }
+
+    val deepFlowActive: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.DEEP_FLOW_ACTIVE] ?: false }
+
+    val deepFlowActivatedAt: Flow<Long> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.DEEP_FLOW_ACTIVATED_AT] ?: 0L }
+
+    val deepFlowExpireHours: Flow<Int> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.DEEP_FLOW_EXPIRE_HOURS] ?: 4 }
+
+    val deepFlowSaveToHistory: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.DEEP_FLOW_SAVE_HISTORY] ?: false }
+
+    suspend fun setDeepFlowSaveToHistory(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.DEEP_FLOW_SAVE_HISTORY] = enabled
+        }
+    }
+
+    suspend fun setDeepFlowScrobble(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.DEEP_FLOW_SCROBBLE] = enabled
+        }
+    }
+
+    val deepFlowOnSearch: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.DEEP_FLOW_ON_SEARCH] ?: false }
+
+    suspend fun setDeepFlowOnSearch(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.DEEP_FLOW_ON_SEARCH] = enabled
+        }
+    }
+
+    suspend fun setDeepFlowActive(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.DEEP_FLOW_ACTIVE] = enabled
+            if (enabled) {
+                preferences[Keys.DEEP_FLOW_ACTIVATED_AT] = System.currentTimeMillis()
+            } else {
+                preferences[Keys.DEEP_FLOW_ACTIVATED_AT] = 0L
+            }
+        }
+    }
+
+    suspend fun setDeepFlowExpireHours(hours: Int) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.DEEP_FLOW_EXPIRE_HOURS] = hours
+        }
+    }
+
+    /** The Everything, Videos or Music tab the recap was last left on. */
+    val recapSource: Flow<String?> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.RECAP_SOURCE] }
+
+    suspend fun setRecapSource(source: String) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.RECAP_SOURCE] = source
+        }
     }
 
     /** Whether this device syncs linked devices on its own, or only on Sync now. */

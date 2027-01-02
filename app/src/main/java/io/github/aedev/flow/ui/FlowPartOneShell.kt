@@ -67,10 +67,18 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
+import com.example.FlowApplication
 import com.example.R
 import io.github.aedev.flow.data.local.DEFAULT_NAV_TAB_ORDER
+import io.github.aedev.flow.player.DeepFlowManager
 import io.github.aedev.flow.ui.components.layout.LocalFlowSnackbarHostState
+import io.github.aedev.flow.ui.components.profiles.ProfileSwitchSheet
+import io.github.aedev.flow.ui.components.profiles.SwitchRefusals
+import io.github.aedev.flow.ui.components.profiles.sharedProfileSwitchViewModel
+import io.github.aedev.flow.ui.components.settings.SettingsDestination
+import io.github.aedev.flow.ui.components.settings.SettingsTarget
 import io.github.aedev.flow.ui.screens.sync.linked.LinkedSyncAlerts
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.layout.navigation.NavigationVisibility
@@ -104,7 +112,15 @@ fun FlowPartOneShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val tabs = remember { visibleFlowTabs(DEFAULT_NAV_TAB_ORDER, NavigationVisibility()) }
-    var showSettings by remember { mutableStateOf(false) }
+    var settingsTarget by remember { mutableStateOf<SettingsTarget?>(null) }
+    var showProfileSheet by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appContainer = remember(context) {
+        (context.applicationContext as FlowApplication).appContainer
+    }
+    val deepFlowActive by appContainer.playerPreferences.deepFlowActive.collectAsStateWithLifecycle(initialValue = false)
+    val profileSwitchVm = sharedProfileSwitchViewModel()
+    val profileRegistryState by profileSwitchVm.state.collectAsStateWithLifecycle()
 
     val unreadNotifications = remember { MutableStateFlow(0) }
     val accountSettings = remember {
@@ -131,14 +147,20 @@ fun FlowPartOneShell(
 
     CompositionLocalProvider(LocalFlowSnackbarHostState provides snackbarHostState) {
         LinkedSyncAlerts(snackbarHostState)
+        SwitchRefusals(profileSwitchVm)
+        androidx.compose.runtime.LaunchedEffect(snackbarHostState) {
+            DeepFlowManager.messages.collect { message ->
+                snackbarHostState.showSnackbar(message)
+            }
+        }
         ProvideFlowGlobalActions(
             unreadNotifications = unreadNotifications,
             account = accountSettings,
             onOpenNotifications = { },
-            onOpenSettings = { showSettings = true },
+            onOpenSettings = { settingsTarget = SettingsTarget(SettingsDestination.HOME) },
             profileAction = { _ ->
                 IconButton(
-                    onClick = { showSettings = true },
+                    onClick = { showProfileSheet = true },
                     modifier = Modifier.testTag("top_bar_profile_button"),
                 ) {
                     Icon(
@@ -259,7 +281,7 @@ fun FlowPartOneShell(
                                         },
                                         leading = {
                                             FlowHeaderLogoIcon(
-                                                isDeepFlowActive = false,
+                                                isDeepFlowActive = deepFlowActive,
                                                 modifier = Modifier
                                                     .padding(start = Dimensions.ContentPaddingHorizontal)
                                                     .size(32.dp),
@@ -300,7 +322,7 @@ fun FlowPartOneShell(
                                         tab = tab,
                                         themeMode = themeMode,
                                         themeVariant = themeVariant,
-                                        onOpenThemePicker = { showSettings = true },
+                                        onOpenThemePicker = { settingsTarget = SettingsTarget(SettingsDestination.HOME) },
                                     )
                                 }
                             }
@@ -337,13 +359,44 @@ fun FlowPartOneShell(
         }
     }
 
-    if (showSettings) {
+    if (showProfileSheet) {
+        val registryState = profileRegistryState
+        if (registryState != null) {
+            ProfileSwitchSheet(
+                profiles = registryState.profiles,
+                runningId = profileSwitchVm.runningId,
+                onSwitch = { id ->
+                    showProfileSheet = false
+                    profileSwitchVm.switchTo(id)
+                },
+                onAdd = {
+                    showProfileSheet = false
+                    settingsTarget = SettingsTarget(SettingsDestination.PROFILE_EDIT)
+                },
+                onManage = {
+                    showProfileSheet = false
+                    settingsTarget = SettingsTarget(SettingsDestination.PROFILES)
+                },
+                onDismiss = { showProfileSheet = false },
+                onOpenSettings = {
+                    showProfileSheet = false
+                    settingsTarget = SettingsTarget(SettingsDestination.HOME)
+                },
+            )
+        } else {
+            showProfileSheet = false
+            settingsTarget = SettingsTarget(SettingsDestination.PROFILES)
+        }
+    }
+
+    settingsTarget?.let { target ->
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
             PartFiveSettingsHost(
-                onClose = { showSettings = false },
+                initialTarget = target,
+                onClose = { settingsTarget = null },
             )
         }
     }

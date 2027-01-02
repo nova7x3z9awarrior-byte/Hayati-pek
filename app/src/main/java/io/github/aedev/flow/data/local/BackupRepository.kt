@@ -22,6 +22,7 @@ import io.github.aedev.flow.data.local.entity.VideoEntity
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.profile.RollbackPart
 import io.github.aedev.flow.data.profile.SlicePart
+import io.github.aedev.flow.data.profile.seedFor
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.notification.AutoBackupWorker
@@ -239,17 +240,12 @@ class BackupRepository(
         }
     }
 
-    /** The whole profile, or a new profile's seed of [seed]. */
+    /** The whole profile, or a new profile's seed of [seed]: see [seedFor]. */
     private suspend fun buildSliceData(seed: Set<SlicePart>?): BackupData =
         if (seed == null) {
             buildBackupData()
         } else {
-            BackupData(
-                subscriptions = if (SlicePart.SUBSCRIPTIONS in seed) subscriptionRepo.getAllSubscriptions().first() else null,
-                subscriptionGroups = if (SlicePart.SUBSCRIPTIONS in seed) database.subscriptionGroupDao().getAllGroupsOnce() else null,
-                contentPreferences = if (SlicePart.RECOMMENDATIONS in seed) getContentPreferencesBackup() else null,
-                settings = if (SlicePart.SETTINGS in seed) getMergedSettingsBackup(includeDevice = false) else null,
-            )
+            buildBackupData().seedFor(seed)
         }
 
     private suspend fun buildBackupData(): BackupData =

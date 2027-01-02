@@ -3,6 +3,7 @@ package io.github.aedev.flow.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.HourglassTop
@@ -13,15 +14,18 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.FlowApplication
@@ -53,8 +57,16 @@ import io.github.aedev.flow.ui.screens.settings.profiles.ProfilesViewModel
 import io.github.aedev.flow.ui.screens.settings.security.SecurityScreen
 import io.github.aedev.flow.ui.screens.settings.security.SecurityViewModel
 import io.github.aedev.flow.ui.screens.settings.wellbeing.WellbeingScreen
+import io.github.aedev.flow.data.stats.RecapPeriod
+import io.github.aedev.flow.player.DeepFlowManager
+import io.github.aedev.flow.ui.components.shared.FlowSwitchRow
+import io.github.aedev.flow.ui.screens.recap.RecapScreen
+import io.github.aedev.flow.ui.screens.recap.RecapSource
+import io.github.aedev.flow.ui.screens.recap.story.RecapStoryScreen
 import io.github.aedev.flow.ui.screens.settings.widgets.WidgetsSettingsScreen
 import io.github.aedev.flow.ui.screens.sync.SyncScreen
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * In-shell host for Part 5 (First Half): upstream Flow Settings hub routing to
@@ -80,13 +92,25 @@ fun PartFiveSettingsHost(
     val fontViewModel: FontViewModel = viewModel {
         FontViewModel(appContainer.appFontPreferences)
     }
+    val linkedIdsFlow = remember(appContainer) {
+        appContainer.linkedProfiles.choices.map { choices ->
+            choices.local.filter { it.link != null }.mapTo(HashSet()) { it.id }
+        }
+    }
     val profilesViewModel: ProfilesViewModel = viewModel {
         ProfilesViewModel(
             context = context.applicationContext,
             profiles = appContainer.profileRepository,
             switcher = appContainer.profileSwitcher,
+            linkedIds = linkedIdsFlow,
+            canPinShortcut = { appContainer.profileShortcuts.canPin() },
+            pinShortcut = { profile -> appContainer.profileShortcuts.pin(profile) },
         )
     }
+    val scope = rememberCoroutineScope()
+    val deepFlowActive by appContainer.playerPreferences.deepFlowActive.collectAsStateWithLifecycle(initialValue = false)
+    var showRecap by remember { mutableStateOf(false) }
+    var activeStory by remember { mutableStateOf<Pair<RecapPeriod, RecapSource>?>(null) }
     val backupViewModel: BackupViewModel = viewModel {
         BackupViewModel(
             context = context.applicationContext,
@@ -125,6 +149,26 @@ fun PartFiveSettingsHost(
         OnboardingScreen(
             onComplete = { showOnboarding = false },
             viewModel = onboardingViewModel,
+        )
+        return
+    }
+
+    activeStory?.let { (period, source) ->
+        BackHandler { activeStory = null }
+        RecapStoryScreen(
+            period = period,
+            source = source,
+            onClose = { activeStory = null },
+        )
+        return
+    }
+
+    if (showRecap) {
+        BackHandler { showRecap = false }
+        RecapScreen(
+            onBack = { showRecap = false },
+            onPlayStory = { period, source -> activeStory = period to source },
+            startAt = null,
         )
         return
     }
@@ -327,6 +371,27 @@ fun PartFiveSettingsHost(
                         icon = Icons.Outlined.Sync,
                         onClick = { navigate(SettingsTarget(SettingsDestination.SYNC)) },
                     )
+                    row(key = "settings_recap") { shape ->
+                        FlowNavRow(
+                            title = stringResource(R.string.recap_title),
+                            supportingText = null,
+                            leadingIcon = Icons.Outlined.BarChart,
+                            shape = shape,
+                            onClick = { showRecap = true },
+                        )
+                    }
+                    row(key = "settings_deep_flow") { shape ->
+                        FlowSwitchRow(
+                            title = stringResource(R.string.deep_flow_mode_title),
+                            supportingText = stringResource(R.string.deep_flow_mode_subtitle),
+                            checked = deepFlowActive,
+                            leadingIcon = Icons.Outlined.VisibilityOff,
+                            shape = shape,
+                            onCheckedChange = { enabled ->
+                                scope.launch { DeepFlowManager.setEnabled(context, enabled) }
+                            },
+                        )
+                    }
                 }
                 group(key = "settings.about", header = R.string.section_app) {
                     row(key = "settings_setup_guide") { shape ->
